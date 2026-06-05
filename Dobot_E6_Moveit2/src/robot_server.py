@@ -6,7 +6,7 @@ Dual camera: HIKRobot (wrist) + ZED (scene, LEFT view only)
 Dashboard: J1-J6, TCP pose, Robot Mode live display
 
 Usage:
-    cd /home/billye6/Dobot-Arm-DataCollect/Dobot_E6_Moveit2/src
+    cd ~/dobot-xarm-datacollect/Dobot_E6_Moveit2/src
     python3 robot_server.py
 
 Open: http://<jetson-ip>:8000
