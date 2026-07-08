@@ -169,7 +169,7 @@ class PickPlaceGUIRandomPose(base.PickPlaceGUINew):
         )
         self.step_worker.log_signal.connect(self.log)
         self.step_worker.finished.connect(self.on_pick_place_step_finished)
-        self.step_worker.episode_vacuum_durations.connect(self._on_episode_vacuum_durations)
+        self.step_worker.gripper_hold_durations.connect(self._on_gripper_hold_durations)
         if do_record:
             self.step_worker.recording_begin_at_initial.connect(self._start_20hz_recording)
         self.step_worker.start()
@@ -208,7 +208,7 @@ class PickPlaceGUIRandomPose(base.PickPlaceGUINew):
         )
         self.step_worker.log_signal.connect(self.log)
         self.step_worker.finished.connect(self.on_pick_place_step_finished)
-        self.step_worker.episode_vacuum_durations.connect(self._on_episode_vacuum_durations)
+        self.step_worker.gripper_hold_durations.connect(self._on_gripper_hold_durations)
         self.step_worker.recording_begin_at_initial.connect(self._start_20hz_recording)
         self.step_worker.start()
 
@@ -240,7 +240,7 @@ class PickPlaceGUIRandomPose(base.PickPlaceGUINew):
         )
         self.step_worker.log_signal.connect(self.log)
         self.step_worker.finished.connect(self.on_pick_place_step_finished)
-        self.step_worker.episode_vacuum_durations.connect(self._on_episode_vacuum_durations)
+        self.step_worker.gripper_hold_durations.connect(self._on_gripper_hold_durations)
         self.step_worker.recording_begin_at_initial.connect(self._start_20hz_recording)
         self.step_worker.start()
 

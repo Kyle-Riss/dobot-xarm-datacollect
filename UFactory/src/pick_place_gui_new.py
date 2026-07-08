@@ -50,7 +50,7 @@ sys.path.insert(0, current_dir)
 sys.path.insert(0, workspace_root)
 
 from xarm_controller import XArmController as DobotE6Controller
-from suction_gripper import SuctionGripper
+from xarm_gripper import XArmGripper
 
 # Camera (optional)
 CAMERA_AVAILABLE = False
@@ -321,7 +321,7 @@ VACUUM_DI_INDEX = 1   # ToolDI(1) — 진공 스위치(압력/진공 감지) 연
 MAX_PICK_DESCENT_ATTEMPTS = 3   # 1차 + Level2 1점 + Level1 1회 = 3회
 LEVEL2_XY_DELTA_MM = 3.0   # 미세 XY 탐색 ±mm
 LEVEL2_MAX_TRIES = 1   # Level 2 최대 XY 시도 1점만 → 총 픽 시도 3회 이하
-LEVEL2_DWELL_S = 0.25   # Level 2 각 시도 시 suction dwell (초)
+LEVEL2_DWELL_S = 0.25   # Level 2 각 시도 시 그리퍼 dwell (초)
 LEVEL2_Z_SEARCH_HI_LO, LEVEL2_Z_SEARCH_HI_HI = 150.0, 160.0   # 탐색 높이 mm (Z 다이브 없음, 한 번만 내려서 grip)
 
 # 실측 기록 레이트 (QTimer 50ms + 카메라 오버헤드 → 실제 ~15~16Hz)
@@ -390,7 +390,7 @@ class PickPlaceStepWorker(QThread):
     log_signal = pyqtSignal(str)
     step_started = pyqtSignal()  # (legacy)
     recording_begin_at_initial = pyqtSignal()  # 초기 자세 1초 유지 후 발신 → 이때 20Hz 기록 시작
-    episode_vacuum_durations = pyqtSignal(float, float)  # (pick_hold, place_hold) s
+    gripper_hold_durations = pyqtSignal(float, float)  # (pick_hold_s, place_hold_s)
     episode_meta_ready = pyqtSignal(object)   # 에피소드 semantic 메타 dict
 
     def __init__(self, robot, gripper, pick_section="A",
@@ -953,7 +953,7 @@ class PickPlaceStepWorker(QThread):
                 return
 
             self._log(f"Step complete ({self.pick_section} section Pick → {place_section} section Place).")
-            self.episode_vacuum_durations.emit(pick_hold, place_hold)
+            self.gripper_hold_durations.emit(pick_hold, place_hold)
             _zone = {"A": "left", "B": "right"}
             _src  = _zone.get(self.pick_section, self.pick_section)
             _dst  = _zone.get(place_section,      place_section)
@@ -1026,8 +1026,7 @@ class PickPlaceGUINew(QMainWindow):
         self._pending_episode_meta = {}
         self.record_timer = QTimer(self)
         self.record_timer.timeout.connect(self._on_record_tick)
-        # Vacuum 명령 기반 로그 (명령 ON 유지 시간, s)
-        self.episode_vacuum_pick_hold = self.episode_vacuum_place_hold = 0.0
+        self.gripper_pick_hold_s = self.gripper_place_hold_s = 0.0
         self.init_ui()
         if CAMERA_AVAILABLE:
             self._init_camera()
@@ -1098,10 +1097,6 @@ class PickPlaceGUINew(QMainWindow):
         layout.addWidget(QLabel("IP:"))
         self.ip_input = QLineEdit("192.168.1.225")
         layout.addWidget(self.ip_input)
-        layout.addWidget(QLabel("Port:"))
-        self.port_input = QLineEdit("29999")
-        self.port_input.setMaximumWidth(70)
-        layout.addWidget(self.port_input)
         self.connect_btn = QPushButton("Connect")
         self.connect_btn.clicked.connect(self.connect_robot)
         layout.addWidget(self.connect_btn)
@@ -1247,15 +1242,11 @@ class PickPlaceGUINew(QMainWindow):
 
     def connect_robot(self):
         ip = self.ip_input.text().strip()
-        try:
-            port = int(self.port_input.text().strip())
-        except ValueError:
-            port = 29999
-        self.log(f"Connecting to {ip}:{port}...")
+        self.log(f"Connecting to {ip}...")
         try:
             self.robot = DobotE6Controller(ip=ip)
             if self.robot.connect():
-                self.gripper = SuctionGripper(self.robot, do_index=1)
+                self.gripper = XArmGripper(self.robot._arm)
                 self.status_label.setText("Connected")
                 self.status_label.setStyleSheet("color: green; font-weight: bold;")
                 self.connect_btn.setEnabled(False)
@@ -1369,7 +1360,7 @@ class PickPlaceGUINew(QMainWindow):
         )
         self.step_worker.log_signal.connect(self.log)
         self.step_worker.finished.connect(self.on_pick_place_step_finished)
-        self.step_worker.episode_vacuum_durations.connect(self._on_episode_vacuum_durations)
+        self.step_worker.gripper_hold_durations.connect(self._on_gripper_hold_durations)
         self.step_worker.episode_meta_ready.connect(self._on_episode_meta_ready)
         if do_record:
             self.step_worker.recording_begin_at_initial.connect(self._start_20hz_recording)
@@ -1401,7 +1392,7 @@ class PickPlaceGUINew(QMainWindow):
         )
         self.step_worker.log_signal.connect(self.log)
         self.step_worker.finished.connect(self.on_pick_place_step_finished)
-        self.step_worker.episode_vacuum_durations.connect(self._on_episode_vacuum_durations)
+        self.step_worker.gripper_hold_durations.connect(self._on_gripper_hold_durations)
         self.step_worker.episode_meta_ready.connect(self._on_episode_meta_ready)
         self.step_worker.recording_begin_at_initial.connect(self._start_20hz_recording)
         self.step_worker.start()
@@ -1545,7 +1536,7 @@ class PickPlaceGUINew(QMainWindow):
         )
         self.step_worker.log_signal.connect(self.log)
         self.step_worker.finished.connect(self.on_pick_place_step_finished)
-        self.step_worker.episode_vacuum_durations.connect(self._on_episode_vacuum_durations)
+        self.step_worker.gripper_hold_durations.connect(self._on_gripper_hold_durations)
         self.step_worker.episode_meta_ready.connect(self._on_episode_meta_ready)
         self.step_worker.recording_begin_at_initial.connect(self._start_20hz_recording)
         self.step_worker.start()
@@ -1602,9 +1593,9 @@ class PickPlaceGUINew(QMainWindow):
             except Exception as e:
                 self.log(f"Camera auto-start failed: {e}")
 
-    def _on_episode_vacuum_durations(self, pick_hold, place_hold):
-        self.episode_vacuum_pick_hold = float(pick_hold)
-        self.episode_vacuum_place_hold = float(place_hold)
+    def _on_gripper_hold_durations(self, pick_hold, place_hold):
+        self.gripper_pick_hold_s = float(pick_hold)
+        self.gripper_place_hold_s = float(place_hold)
 
     def _on_episode_meta_ready(self, meta):
         self._pending_episode_meta = meta
@@ -1770,8 +1761,8 @@ class PickPlaceGUINew(QMainWindow):
                 "total_frames": n_frames,
                 "record_rate_hz": actual_fps,
                 "success": bool(step_success),
-                "vacuum_pick_duration_s": round(self.episode_vacuum_pick_hold, 3),
-                "vacuum_place_duration_s": round(self.episode_vacuum_place_hold, 3),
+                "gripper_pick_duration_s":  round(self.gripper_pick_hold_s, 3),
+                "gripper_place_duration_s": round(self.gripper_place_hold_s, 3),
             })
             meta.pop("events", None)  # events는 별도 CSV로 저장
             meta_json_path = os.path.join(self.record_save_dir, "episode_meta.json")
@@ -1800,8 +1791,8 @@ class PickPlaceGUINew(QMainWindow):
                 f.write(f"Record Rate: {actual_fps}Hz\n")
                 f.write(f"Cameras: HIK+ ZED (LEFT)\n")
                 f.write(f"Step Success: {step_success}\n")
-                f.write(f"VacuumCommandPickDuration_s: {self.episode_vacuum_pick_hold:.3f}\n")
-                f.write(f"VacuumCommandPlaceDuration_s: {self.episode_vacuum_place_hold:.3f}\n")
+                f.write(f"GripperPickDuration_s: {self.gripper_pick_hold_s:.3f}\n")
+                f.write(f"GripperPlaceDuration_s: {self.gripper_place_hold_s:.3f}\n")
             self._pending_episode_meta = {}
             self.log(f"Saved: {n_frames} frames → {self.record_save_dir}")
         except Exception as e:
