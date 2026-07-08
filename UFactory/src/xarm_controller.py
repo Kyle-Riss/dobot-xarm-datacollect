@@ -90,15 +90,19 @@ class XArmFeedback:
 
             # Map xArm state → Dobot robot_mode integer
             #   Dobot: 5=ENABLE(idle), 7=RUNNING, 9=ERROR
-            #   xArm:  1=sport(moving), 2=standby, 3=pause, 4=stop, 9=error
-            if state in (None, 0, 2, _STATE_READY):
-                robot_mode = 5      # idle
+            #   xArm:  1=sport(moving), 2=standby, 3=pause, 4=stop, 5=transient(see below)
+            # state==5(및 그 외 미정의 값)는 SDK 내부적으로도 일시적 blip으로 취급되어
+            # wait_move()/_wait_feedback()에서 최대 20회까지 무시/재시도하는 정상 상태다.
+            # 이를 ERROR로 잘못 분류하면 jog 중 매번 mode=9 오탐이 발생하므로,
+            # 실제 ERROR는 error_code(진짜 펌웨어 에러)로만 판단한다.
+            if self._arm.error_code != 0:
+                robot_mode = 9      # error
             elif state == _STATE_SPORT:
                 robot_mode = 7      # running
             elif state in (_STATE_PAUSE, _STATE_STOP):
                 robot_mode = 10     # paused/stopped
             else:
-                robot_mode = 9      # error
+                robot_mode = 5      # idle (None, 0, 2, 5, ...)
 
             running = 1 if state == _STATE_SPORT else 0
             return _FeedRecord(joints, pose, robot_mode, running)
@@ -190,16 +194,56 @@ class XArmDashboard:
         print(f"[XArmDashboard] Unknown jog axis: {axis}")
         return "-1,{},MoveJog();"
 
+    def MoveJogMulti(self, axes: List[str]):
+        """동시에 여러 축 jog (예: ['X+','Y+'] → 대각선 이동).
+        joint 축과 cartesian 축이 섞이면 joint를 우선한다 (서로 다른 제어 모드라 동시 결합 불가)."""
+        axes = [a for a in axes if a]
+        if not axes:
+            self._jog_stop()
+            return "0,{},MoveJog();"
+
+        pct = self._speed_factor / 100.0
+        joint_axes = [a for a in axes if a in _JOG_JOINT_MAP]
+        cart_axes  = [a for a in axes if a in _JOG_CART_MAP]
+
+        if joint_axes:
+            speeds = [0.0] * 7
+            for a in joint_axes:
+                jid, direction = _JOG_JOINT_MAP[a]
+                speeds[jid] += direction * self._JOINT_BASE_DEG_S * pct
+            self._arm.set_mode(4)
+            self._arm.set_state(0)
+            self._arm.vc_set_joint_velocity(speeds, is_radian=False)
+            self._jog_type = 'joint'
+            return "0,{},MoveJog();"
+
+        if cart_axes:
+            speeds = [0.0] * 6
+            for a in cart_axes:
+                dof, direction = _JOG_CART_MAP[a]
+                base = self._CART_TRANS_BASE if dof < 3 else self._CART_ROT_BASE
+                speeds[dof] += direction * base * pct
+            self._arm.set_mode(5)
+            self._arm.set_state(0)
+            self._arm.vc_set_cartesian_velocity(speeds, is_radian=False)
+            self._jog_type = 'cart'
+            return "0,{},MoveJog();"
+
+        print(f"[XArmDashboard] Unknown jog axes: {axes}")
+        return "-1,{},MoveJog();"
+
     def _jog_stop(self):
         try:
             if self._jog_type == 'joint':
                 self._arm.vc_set_joint_velocity([0.0] * 7, is_radian=False)
             else:
                 self._arm.vc_set_cartesian_velocity([0.0] * 6, is_radian=False)
+            time.sleep(0.05)  # velocity=0 명령이 xArm에 반영될 때까지 대기
         except Exception:
             pass
         try:
             self._arm.set_mode(0)
+            time.sleep(0.05)  # mode 전환 안정화 후 state 리셋
             self._arm.set_state(0)
         except Exception:
             pass
@@ -302,6 +346,7 @@ class XArmController:
             time.sleep(0.5)
 
             self._apply_safety_config()
+            self._arm.register_error_warn_changed_callback(self._on_error_warn)
 
             self.connected = True
             print(f"✓ xArm connected @ {self.ip}")
@@ -327,6 +372,11 @@ class XArmController:
         [-360.0, 360.0],  # J6
     ]
 
+    # G2 그리퍼 공식 스펙 (UFactory)
+    _TCP_WEIGHT_KG  = 0.65
+    _TCP_COG_MM     = [0.0, 0.0, 93.0]
+    _TCP_OFFSET_MM  = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
     def _apply_safety_config(self):
         """연결 시마다 안전 설정 확인 및 재적용."""
         try:
@@ -350,6 +400,19 @@ class XArmController:
             if not self._arm.is_collision_rebound:
                 self._arm.set_collision_rebound(True)
                 print("  [safety] collision rebound ON")
+            # 충돌 감지 민감도 (0~5, 권장 ≥ 3)
+            self._arm.set_collision_sensitivity(3)
+            # 모션 Jerk / 가속도 상한
+            self._arm.set_tcp_jerk(2000)
+            self._arm.set_joint_jerk(1145)
+            self._arm.set_tcp_maxacc(5000)
+            self._arm.set_joint_maxacc(500)
+            # TCP Payload (G2 그리퍼)
+            self._arm.set_tcp_load(self._TCP_WEIGHT_KG, self._TCP_COG_MM)
+            # self._arm.set_tcp_offset(self._TCP_OFFSET_MM)  ← waypoint 좌표 무효화되므로 유지
+            print(f"  [safety] tcp_load={self._TCP_WEIGHT_KG}kg  cog={self._TCP_COG_MM}mm")
+            print("  [safety] collision_sensitivity=3  tcp_jerk=2000  joint_jerk=1145")
+            print("  [safety] tcp_maxacc=5000  joint_maxacc=500")
         except Exception as e:
             print(f"  [safety] config warning: {e}")
 
@@ -364,6 +427,27 @@ class XArmController:
         self.dashboard = None
         self.connected = False
         print("xArm disconnected")
+
+    # ── Error callback ────────────────────────────────────────────────────────
+
+    def _on_error_warn(self, item):
+        code = item.get('error_code', 0)
+        warn = item.get('warn_code', 0)
+        if code == 31:
+            _, joints = self._arm.get_servo_angle(is_radian=False)
+            print(f"[xArm ERROR] code=31 (joint limit) joints={[round(v,1) for v in joints[:6]]}")
+        elif code:
+            print(f"[xArm ERROR] code={code}")
+        if warn:
+            print(f"[xArm WARN]  code={warn}")
+
+    # ── Joint limit pre-check ─────────────────────────────────────────────────
+
+    def _check_joint_limits(self, angles: list) -> tuple:
+        for i, (a, (lo, hi)) in enumerate(zip(angles, self._JOINT_LIMITS_DEG)):
+            if not (lo <= a <= hi):
+                return False, f"J{i+1}={a:.1f}° out of [{lo:.0f}, {hi:.0f}]"
+        return True, "ok"
 
     # ── Enable / Error recovery ───────────────────────────────────────────────
 
@@ -436,6 +520,10 @@ class XArmController:
 
         try:
             if coordinate_mode == 1:
+                ok, reason = self._check_joint_limits([x, y, z, rx, ry, rz])
+                if not ok:
+                    print(f"✗ move_j blocked: {reason}")
+                    return False
                 code = self._arm.set_servo_angle(
                     angle=[x, y, z, rx, ry, rz],
                     speed=float(velocity), mvacc=float(accel),
@@ -546,7 +634,7 @@ class XArmController:
         print("✗ Motion timeout")
         return False
 
-    # ── Digital output (suction gripper) ─────────────────────────────────────
+    # ── Digital output ────────────────────────────────────────────────────────
 
     def set_digital_output(self, index: int, value: bool) -> bool:
         """
@@ -584,6 +672,68 @@ class XArmController:
 
     def home(self) -> bool:
         return self.move_j(0, 0, 0, 0, 0, 0, coordinate_mode=1)
+
+    # ── Trajectory teach / playback (xArm 펌웨어 내장 기능) ──────────────────────
+    # 사람이 손으로 직접 팔을 끌어서(teach mode) 시범 동작을 그대로 기록(record)하고,
+    # 나중에 동일한 동작을 재생(playback)한다. 키보드/조이스틱 teleop과는 무관하며
+    # 별도 velocity 제어 루프를 만들지 않는다 — 컨트롤러 박스에 내장된 기능을 그대로 호출.
+
+    def teach_mode_enter(self) -> bool:
+        """순응(compliant) 모드 진입 — 사람이 손으로 팔을 밀어 움직일 수 있음."""
+        if not self._arm:
+            return False
+        try:
+            self._arm.set_mode(2)
+            self._arm.set_state(0)
+            return True
+        except Exception as e:
+            print(f"✗ teach_mode_enter error: {e}")
+            return False
+
+    def teach_mode_exit(self):
+        if not self._arm:
+            return
+        try:
+            self._arm.set_mode(0)
+            self._arm.set_state(0)
+        except Exception:
+            pass
+
+    def start_record_trajectory(self) -> int:
+        """teach_mode_enter() 이후에만 유효."""
+        if not self._arm:
+            return -1
+        return self._arm.start_record_trajectory()
+
+    def stop_record_trajectory(self, filename: Optional[str] = None) -> int:
+        """filename 지정 시 컨트롤러 박스에 그 이름으로 저장, None이면 저장 없이 폐기."""
+        if not self._arm:
+            return -1
+        return self._arm.stop_record_trajectory(filename=filename)
+
+    def get_record_seconds(self) -> Optional[float]:
+        if not self._arm:
+            return None
+        code, seconds = self._arm.get_record_seconds()
+        return seconds if code == 0 else None
+
+    def delete_trajectory(self, name: str) -> int:
+        if not self._arm:
+            return -1
+        return self._arm.delete_trajectory(name)
+
+    def load_trajectory(self, name: str) -> int:
+        if not self._arm:
+            return -1
+        return self._arm.load_trajectory(filename=name)
+
+    def playback_trajectory(self, name: str, times: int = 1,
+                            wait: bool = True, double_speed: int = 1) -> int:
+        if not self._arm:
+            return -1
+        return self._arm.playback_trajectory(
+            times=times, filename=name, wait=wait, double_speed=double_speed
+        )
 
 
 # ── Standalone test ──────────────────────────────────────────────────────────
