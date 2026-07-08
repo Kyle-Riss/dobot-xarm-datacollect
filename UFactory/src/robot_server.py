@@ -118,6 +118,7 @@ DATA_DRIVE_ROOT    = "/media/billye6/새 볼륨"   # 마운트 여부 판단 기
 from xarm_controller import XArmController as DobotE6Controller
 from xarm_gripper import XArmGripper
 from waypoint_collector import WaypointCollector
+from trajectory_teacher import TrajectoryTeacher
 
 _hik_available = False
 try:
@@ -197,6 +198,7 @@ _state = {
     "robot":          None,
     "gripper":        None,
     "wc":             None,   # WaypointCollector
+    "traj":           None,   # TrajectoryTeacher
     "camera_hik":     None,
     "camera_zed":     None,
     "worker":         None,
@@ -204,8 +206,8 @@ _state = {
     "recorded_data":  [],
     "record_save_dir":None,
     "record_frame_count": 0,
-    "vacuum_pick":    0.0,
-    "vacuum_place":   0.0,
+    "gripper_pick_s":   0.0,
+    "gripper_place_s":  0.0,
     "episode_meta":   {},
     "auto_target":    0,
     "auto_done":      0,
@@ -221,6 +223,7 @@ _state = {
 
 
 _state_lock  = threading.Lock()
+
 _ORIG_A_ANCHORS: list = []   # base.A_ANCHORS 원본 (startup 시 캡처)
 _ORIG_B_ANCHORS: list = []
 _ws_clients: Set[WebSocket] = set()
@@ -462,7 +465,11 @@ def _record_tick():
         joints     = feed['QActual'][0].tolist()
         tcp_pose   = feed['ToolVectorActual'][0].tolist()
         robot_mode = int(feed['RobotMode'][0]) if 'RobotMode' in feed.dtype.names else 0
-        gripper_on = 1 if (gripper and gripper.is_gripping) else 0
+        gripper_on     = 1 if (gripper and gripper.is_gripping) else 0
+        gripper_pos_mm = 0.0
+        if gripper:
+            p = gripper._last_pos
+            gripper_pos_mm = round(float(p), 1) if p is not None else 0.0
         fc = _state["record_frame_count"]
         fname = f"frame_{fc:06d}.jpg"
 
@@ -492,15 +499,15 @@ def _record_tick():
             cv2.imwrite(zed_path, zed_save)
 
         record = {
-            'frame_id':       fc,
-            'timestamp':      time.time(),
-            'image_path_hik': f"hik/{fname}",
-            'image_path_zed': f"zed/{fname}" if has_zed else "",
-            'joint_angles':   joints,
-            'tcp_pose':       tcp_pose,
-            'gripper_tooldo1':gripper_on,
-            'gripper_tooldo2':0,
-            'robot_mode':     robot_mode,
+            'frame_id':        fc,
+            'timestamp':       time.time(),
+            'image_path_hik':  f"hik/{fname}",
+            'image_path_zed':  f"zed/{fname}" if has_zed else "",
+            'joint_angles':    joints,
+            'tcp_pose':        tcp_pose,
+            'gripper_state':   gripper_on,    # 0=open, 1=gripping
+            'gripper_pos_mm':  gripper_pos_mm, # G2 position 0~85mm
+            'robot_mode':      robot_mode,
         }
         _state["recorded_data"].append(record)
         _state["record_frame_count"] += 1
@@ -529,14 +536,14 @@ def _stop_and_save(success: bool):
             if has_zed:
                 f.write(",image_path_zed")
             f.write(",j1,j2,j3,j4,j5,j6,x,y,z,rx,ry,rz"
-                    ",gripper_tooldo1,gripper_tooldo2,robot_mode\n")
+                    ",gripper_state,gripper_pos_mm,robot_mode\n")
             for r in data:
                 f.write(f"{r['frame_id']},{r['timestamp']},{r['image_path_hik']}")
                 if has_zed:
                     f.write(f",{r['image_path_zed']}")
                 f.write(',' + ','.join(map(str, r['joint_angles'])))
                 f.write(',' + ','.join(map(str, r['tcp_pose'])))
-                f.write(f",{r['gripper_tooldo1']},{r['gripper_tooldo2']},{r['robot_mode']}\n")
+                f.write(f",{r['gripper_state']},{r['gripper_pos_mm']},{r['robot_mode']}\n")
         # NPY
         np.save(os.path.join(save_dir, "dataset.npy"), data)
         # episode_meta.json
@@ -555,8 +562,8 @@ def _stop_and_save(success: bool):
             "record_rate_hz": actual_fps,
             "cameras": "HIK+ZED" if has_zed else "HIK",
             "success": bool(success),
-            "vacuum_pick_duration_s": round(_state['vacuum_pick'], 3),
-            "vacuum_place_duration_s": round(_state['vacuum_place'], 3),
+            "gripper_pick_duration_s":  round(_state['gripper_pick_s'], 3),
+            "gripper_place_duration_s": round(_state['gripper_place_s'], 3),
         })
         events_raw = ep_meta.pop("events", [])
         with open(os.path.join(save_dir, "episode_meta.json"), 'w', encoding='utf-8') as f:
@@ -578,8 +585,8 @@ def _stop_and_save(success: bool):
             f.write(f"Record Rate: {actual_fps}Hz\n")
             f.write(f"Cameras: HIK{'+ ZED (LEFT)' if has_zed else ' only'}\n")
             f.write(f"Step Success: {success}\n")
-            f.write(f"VacuumCommandPickDuration_s: {_state['vacuum_pick']:.3f}\n")
-            f.write(f"VacuumCommandPlaceDuration_s: {_state['vacuum_place']:.3f}\n")
+            f.write(f"GripperPickDuration_s: {_state['gripper_pick_s']:.3f}\n")
+            f.write(f"GripperPlaceDuration_s: {_state['gripper_place_s']:.3f}\n")
             f.write(f"Prompt: {ep_meta.get('prompt', '')}\n")
             f.write(f"Object: {ep_meta.get('object_label', '')} | Marker: {ep_meta.get('object_marker', '')}\n")
             f.write(f"Workspace: {ep_meta.get('workspace', '')} | {ep_meta.get('source_zone', '')} → {ep_meta.get('target_zone', '')}\n")
@@ -595,7 +602,7 @@ def _stop_and_save(success: bool):
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _on_log(msg):    _log(msg)
-def _on_vacuum(ph, pl): _state["vacuum_pick"] = ph; _state["vacuum_place"] = pl
+def _on_gripper_hold(ph, pl): _state["gripper_pick_s"] = ph; _state["gripper_place_s"] = pl
 def _on_rec_begin():  _start_recording()
 def _on_episode_meta(meta): _state["episode_meta"] = meta
 
@@ -648,18 +655,13 @@ def _on_finished(success: bool):
     else:
         _log("Step complete")
 
-DJ3_DISCARD_THRESHOLD = 0.4  # |dj3_mean|이 이 값 미만이면 느린 접근
-DJ3_SIGN_EPS = 0.05          # 부호 판정 시 노이즈 무시 임계값
 
 def _check_episode_quality_v10(data=None, save_dir=None) -> bool:
-    """v10 수집 후 approach 품질 체크.
+    """에피소드 품질 체크 (xArm용: mode=9 에러 프레임만 감지).
 
-    경고 조건 (OR):
-      - j3_dip : approach 중 dj3 방향 반전(부호 전환) 발생
-      - dj3_low: approach |dj3_mean| < 0.4°/f
-
+    Dobot E6용 j3 방향 분석은 xArm 6 운동학과 달라서 제거됨.
     Returns:
-        True  — 에피소드 유지 (폐기하지 않고 경고만 기록)
+        True — 항상 유지 (에러 프레임 개수만 로그)
     """
     if data is None:
         data = _state.get("recorded_data") or []
@@ -670,67 +672,13 @@ def _check_episode_quality_v10(data=None, save_dir=None) -> bool:
     if len(data) < 10:
         return True
 
-    # mode=9 (IK 에러) 프레임 → 데이터 오염 → 즉시 폐기
+    # mode=9 (에러) 프레임 감지 → 로그만, 폐기하지 않음
     mode9_count = sum(1 for r in data if r.get("robot_mode") == 9)
     if mode9_count > 0:
-        _log(f"⚠ [ep{ep_num}] mode=9 {mode9_count}프레임 감지 — 폐기하지 않고 유지")
-        return True
-
-    # approach: 첫 mode=7 시작 ~ gripper_on 프레임 (전체 pick 접근 구간)
-    ap_start = next((i for i, r in enumerate(data) if r.get("robot_mode") == 7), None)
-    if ap_start is None:
-        return True
-    grip_frame = next(
-        (i for i in range(ap_start, len(data)) if data[i].get("gripper_tooldo1") == 1),
-        None,
-    )
-    if grip_frame is not None:
-        j3_vals = [float(data[i]["joint_angles"][2]) for i in range(ap_start, grip_frame + 1)
-                   if "joint_angles" in data[i]]
+        _log(f"⚠ [ep{ep_num}] mode=9 {mode9_count}프레임 감지 — 유지")
     else:
-        # fallback: 첫 mode=7 블록만
-        j3_vals = []
-        in_ap = False
-        for r in data:
-            m = r.get("robot_mode")
-            if not in_ap and m == 7:
-                in_ap = True
-            if in_ap:
-                if m == 7 and "joint_angles" in r:
-                    j3_vals.append(float(r["joint_angles"][2]))
-                else:
-                    break
-    if len(j3_vals) < 5:
-        return True
-
-    dj3_list = [j3_vals[i+1] - j3_vals[i] for i in range(len(j3_vals)-1)]
-    dj3_mean = sum(dj3_list) / len(dj3_list) if dj3_list else 0.0
-    dj3_low = abs(dj3_mean) < DJ3_DISCARD_THRESHOLD
-
-    # 방향 반전(진동) 체크: 노이즈 구간은 제외하고 부호 전환 횟수 계산
-    nonzero_signs = []
-    for d in dj3_list:
-        if d > DJ3_SIGN_EPS:
-            nonzero_signs.append(1)
-        elif d < -DJ3_SIGN_EPS:
-            nonzero_signs.append(-1)
-    sign_flip_count = sum(
-        1 for i in range(1, len(nonzero_signs))
-        if nonzero_signs[i] != nonzero_signs[i - 1]
-    )
-    j3_dip = sign_flip_count > 0
-
-    if j3_dip or dj3_low:
-        reason = []
-        if j3_dip:
-            reason.append(f"j3 방향반전 {sign_flip_count}회")
-        if dj3_low:
-            reason.append(f"|dj3|={abs(dj3_mean):.3f}<{DJ3_DISCARD_THRESHOLD}")
-        _log(f"⚠ [ep{ep_num}] 품질 경고: {', '.join(reason)} — 폐기하지 않고 유지")
-        return True
-    else:
-        _log(f"✓ [ep{ep_num}] approach dj3_mean={dj3_mean:+.3f}°/f — 통과")
-        return True
+        _log(f"✓ [ep{ep_num}] {len(data)}프레임 — 통과")
+    return True
 
 def _run_step():
     robot   = _state["robot"]
@@ -767,7 +715,7 @@ def _run_step():
     )
     worker.log_signal.connect(_on_log)
     worker.finished.connect(_on_finished)
-    worker.episode_vacuum_durations.connect(_on_vacuum)
+    worker.gripper_hold_durations.connect(_on_gripper_hold)
     worker.episode_meta_ready.connect(_on_episode_meta)
     worker.recording_begin_at_initial.connect(_on_rec_begin)
     _state["worker"] = worker
@@ -828,6 +776,9 @@ def connect(ip: str = "192.168.1.225"):
         wc = WaypointCollector(robot, _state["gripper"])
         wc._log_cb = _log
         _state["wc"] = wc
+        traj = TrajectoryTeacher(robot)
+        traj._log_cb = _log
+        _state["traj"] = traj
         _log(f"Robot connected @ {ip}")
         return {"ok": True, "msg": f"Connected @ {ip}"}
     except Exception as e:
@@ -992,10 +943,14 @@ _jog_stop_time: list  = [0.0]     # [0] = last stop timestamp
 
 @app.post("/jog/start")
 def jog_start(axis: str, speed: int = 20):
+    """axis: 단일 축("X+") 또는 ','로 구분된 다중 축("X+,Y+") — 동시에 누른 모든 축을 합성해서 이동.
+    joint축과 cartesian축이 섞이면 joint가 우선 적용됨."""
     robot = _state["robot"]
     if not robot or not robot.connected:
         return JSONResponse({"ok": False, "msg": "Not connected"}, status_code=400)
     speed = max(1, min(100, speed))
+    axes = [a for a in axis.split(',') if a]
+    label = "+".join(axes) if axes else "(stop)"
     def _do():
         with _jog_lock:
             # cooldown: wait until 200ms after last stop
@@ -1012,23 +967,20 @@ def jog_start(axis: str, speed: int = 20):
                 pass
             for attempt in range(2):
                 try:
-                    if axis.startswith('J'):
-                        result = robot.dashboard.MoveJog(axis)
-                    else:
-                        result = robot.dashboard.MoveJog(axis, coordtype=1, user=0, tool=0)
+                    result = robot.dashboard.MoveJogMulti(axes)
                     result_str = str(result).strip() if result else ""
                     first = result_str.split(',')[0].strip() if result_str else ""
                     if first and first != "0":
                         if attempt == 0:
                             time.sleep(0.15)
                             continue  # retry once
-                        _log(f"[jog] {axis} error: {result_str}")
+                        _log(f"[jog] {label} error: {result_str}")
                     else:
-                        _jog_axis_active[0] = axis
-                        _log(f"[jog] {axis} start (speed={speed}%)")
+                        _jog_axis_active[0] = label
+                        _log(f"[jog] {label} start (speed={speed}%)")
                     break
                 except Exception as e:
-                    _log(f"[jog] {axis} exception: {e}")
+                    _log(f"[jog] {label} exception: {e}")
                     break
     threading.Thread(target=_do, daemon=True).start()
     return {"ok": True}
@@ -1166,11 +1118,13 @@ def wc_home_speed(speed: float = 25.0):
 
 @app.post("/wc/waypoint/capture")
 def wc_capture_wp(name: str, noise: bool = False,
+                  noise_rx: bool = False, noise_ry: bool = False, noise_rz: bool = False,
                   gripper: str = "", speed: float = 40.0):
     wc, err = _wc_check()
     if err: return err
     g = gripper if gripper in ("grip", "release") else None
-    ok = wc.capture_waypoint(name, noise=noise, gripper=g, speed=speed)
+    ok = wc.capture_waypoint(name, noise=noise, noise_rx=noise_rx, noise_ry=noise_ry,
+                             noise_rz=noise_rz, gripper=g, speed=speed)
     return {"ok": ok, "waypoints": wc.waypoints}
 
 @app.post("/wc/waypoint/delete")
@@ -1190,6 +1144,7 @@ def wc_goto_wp(name: str):
 
 @app.post("/wc/waypoint/update")
 def wc_update_wp(name: str, noise: bool = False,
+                 noise_rx: bool = False, noise_ry: bool = False, noise_rz: bool = False,
                  gripper: str = "", speed: float = 40.0):
     """noise/gripper/speed 만 업데이트 (위치 유지)."""
     wc, err = _wc_check()
@@ -1197,21 +1152,26 @@ def wc_update_wp(name: str, noise: bool = False,
     g = gripper if gripper in ("grip", "release") else None
     for wp in wc.waypoints:
         if wp["name"] == name:
-            wp["noise"]   = noise
-            wp["gripper"] = g
-            wp["speed"]   = speed
+            wp["noise"]    = noise
+            wp["noise_rx"] = noise_rx
+            wp["noise_ry"] = noise_ry
+            wp["noise_rz"] = noise_rz
+            wp["gripper"]  = g
+            wp["speed"]    = speed
             wc.save()
             return {"ok": True, "waypoints": wc.waypoints}
     return JSONResponse({"ok": False, "msg": f"{name} not found"}, status_code=404)
 
 @app.post("/wc/noise")
-def wc_set_noise(xy_mm: float = 10.0, z_mm: float = 3.0):
+def wc_set_noise(xy_mm: float = 10.0, z_mm: float = 3.0, rot_deg: float = 3.0):
     wc, err = _wc_check()
     if err: return err
-    wc.noise_xy_mm = max(0.0, min(50.0, xy_mm))
-    wc.noise_z_mm  = max(0.0, min(20.0, z_mm))
+    wc.noise_xy_mm   = max(0.0, min(50.0, xy_mm))
+    wc.noise_z_mm    = max(0.0, min(20.0, z_mm))
+    wc.noise_rot_deg = max(0.0, min(15.0, rot_deg))
     wc.save()
-    return {"ok": True, "noise_xy_mm": wc.noise_xy_mm, "noise_z_mm": wc.noise_z_mm}
+    return {"ok": True, "noise_xy_mm": wc.noise_xy_mm, "noise_z_mm": wc.noise_z_mm,
+            "noise_rot_deg": wc.noise_rot_deg}
 
 @app.post("/wc/collect/step")
 def wc_step():
@@ -1222,7 +1182,7 @@ def wc_step():
     def _do():
         wc.run_episode(
             rec_start_cb=_start_recording,
-            rec_stop_cb=_stop_and_save
+            rec_stop_cb=_stop_and_save,
         )
     threading.Thread(target=_do, daemon=True).start()
     return {"ok": True}
@@ -1233,11 +1193,13 @@ def wc_auto(n: int = 10):
     if err: return err
     if wc._running:
         return JSONResponse({"ok": False, "msg": "Already running"}, status_code=400)
+    def _done_cb(done, total):
+        _log(f"WC Auto 완료: {done}/{total}")
     wc.run_auto(
         n=n,
         rec_start_cb=_start_recording,
         rec_stop_cb=_stop_and_save,
-        done_cb=lambda done, total: _log(f"WC Auto 완료: {done}/{total}")
+        done_cb=_done_cb,
     )
     return {"ok": True}
 
@@ -1248,12 +1210,78 @@ def wc_stop():
     wc.stop()
     return {"ok": True}
 
+# ─── Trajectory Teach & Replay ───────────────────────────────────────────────
+
+def _traj_check():
+    traj = _state.get("traj")
+    if not traj: return None, JSONResponse({"ok": False, "msg": "Not connected"}, status_code=400)
+    return traj, None
+
+@app.get("/traj/status")
+def traj_status():
+    traj, err = _traj_check()
+    if err: return err
+    return {"ok": True, **traj.status}
+
+@app.post("/traj/teach/enter")
+def traj_teach_enter():
+    traj, err = _traj_check()
+    if err: return err
+    ok = traj.enter_teach_mode()
+    return {"ok": ok}
+
+@app.post("/traj/teach/start")
+def traj_teach_start():
+    traj, err = _traj_check()
+    if err: return err
+    ok = traj.start_record()
+    return {"ok": ok}
+
+@app.post("/traj/teach/save")
+def traj_teach_save(name: str):
+    traj, err = _traj_check()
+    if err: return err
+    ok = traj.stop_and_save(name)
+    return {"ok": ok, "trajectories": traj.trajectories}
+
+@app.post("/traj/teach/cancel")
+def traj_teach_cancel():
+    traj, err = _traj_check()
+    if err: return err
+    traj.cancel_record()
+    return {"ok": True}
+
+@app.post("/traj/play")
+def traj_play(name: str, record: bool = True, times: int = 1, double_speed: int = 1):
+    traj, err = _traj_check()
+    if err: return err
+    if traj._running:
+        return JSONResponse({"ok": False, "msg": "Already playing"}, status_code=400)
+    def _do():
+        traj.play(
+            name,
+            rec_start_cb=_start_recording if record else None,
+            rec_stop_cb=_stop_and_save if record else None,
+            times=times, double_speed=double_speed,
+        )
+    threading.Thread(target=_do, daemon=True).start()
+    return {"ok": True}
+
+@app.post("/traj/delete")
+def traj_delete(name: str):
+    traj, err = _traj_check()
+    if err: return err
+    ok = traj.delete(name)
+    return {"ok": ok, "trajectories": traj.trajectories}
+
 @app.post("/estop")
 def estop():
     w = _state["worker"]
     if w: w._stop_requested = True
     wc = _state.get("wc")
     if wc: wc.stop()
+    traj = _state.get("traj")
+    if traj and traj._teaching: traj.cancel_record()
     if _state["gripper"]:
         try: _state["gripper"].emergency_release()
         except Exception: pass
@@ -1751,12 +1779,17 @@ input[type=range]{width:100%;accent-color:#FF6B00}
     </div>
 
     <!-- Noise 설정 -->
-    <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
+    <div style="display:flex;gap:6px;margin-bottom:4px;align-items:center">
       <span style="font-size:.65rem;color:#555;white-space:nowrap">XY noise</span>
       <input type="number" id="wc-nxy" value="10" min="0" max="50" style="max-width:48px;font-size:.72rem">
       <span style="font-size:.65rem;color:#555">mm &nbsp; Z</span>
       <input type="number" id="wc-nz" value="3" min="0" max="20" style="max-width:40px;font-size:.72rem">
       <span style="font-size:.65rem;color:#555">mm</span>
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center">
+      <span style="font-size:.65rem;color:#555;white-space:nowrap">Rot noise (rx/ry/rz)</span>
+      <input type="number" id="wc-nrot" value="3" min="0" max="15" style="max-width:40px;font-size:.72rem">
+      <span style="font-size:.65rem;color:#555">deg</span>
       <button onclick="wcSetNoise()" style="padding:3px 7px;font-size:.65rem;border-color:#FF6B00;color:#FF6B00">Set</button>
     </div>
 
@@ -1779,8 +1812,19 @@ input[type=range]{width:100%;accent-color:#FF6B00}
       </div>
       <div class="row" style="margin-bottom:4px;align-items:center">
         <label style="font-size:.65rem;color:#aaa;display:flex;align-items:center;gap:4px">
-          <input type="checkbox" id="wc-wp-noise"> Noise 적용
+          <input type="checkbox" id="wc-wp-noise"> XYZ
         </label>
+        <label style="font-size:.65rem;color:#aaa;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="wc-wp-noise-rx"> Rx
+        </label>
+        <label style="font-size:.65rem;color:#aaa;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="wc-wp-noise-ry"> Ry
+        </label>
+        <label style="font-size:.65rem;color:#aaa;display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="wc-wp-noise-rz"> Rz
+        </label>
+      </div>
+      <div class="row" style="margin-bottom:4px;align-items:center">
         <span style="font-size:.65rem;color:#555">속도</span>
         <input type="number" id="wc-wp-speed" value="40" min="5" max="100" style="max-width:45px;font-size:.72rem">
         <span style="font-size:.65rem;color:#555">mm/s</span>
@@ -1796,6 +1840,32 @@ input[type=range]{width:100%;accent-color:#FF6B00}
       <input id="wc-auto-n" type="number" value="10" min="1" style="max-width:48px">
       <button class="btn-g" style="flex:1;padding:7px" onclick="wcAutoCollect()">▶ Auto(n)</button>
       <button class="btn-y" onclick="api('POST','/wc/collect/stop')">■ Stop</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Trajectory Teach &amp; Replay</h3>
+    <div class="sub" style="margin-bottom:4px">손으로 직접 팔을 끌어서 동작을 기록 → 그대로 재생</div>
+
+    <!-- Teach / Record -->
+    <div style="background:#0d0d0d;border:1px solid #222;border-radius:5px;padding:7px;margin-bottom:8px">
+      <div id="traj-teach-status" style="font-size:.65rem;color:#555;margin-bottom:5px">대기</div>
+
+      <div id="traj-idle-row" class="row" style="margin-bottom:0">
+        <button class="btn-g" style="flex:1;padding:9px" onclick="trajRecordStart()">● 녹화 시작</button>
+      </div>
+
+      <div id="traj-recording-row" class="row" style="margin-bottom:0;display:none">
+        <input id="traj-name" type="text" placeholder="이름 (예: pick_demo1)" style="flex:1;font-size:.75rem">
+        <button class="btn-g" onclick="trajSave()">■ 저장</button>
+        <button class="btn-y" onclick="trajCancel()">취소</button>
+      </div>
+    </div>
+
+    <!-- 저장된 궤적 목록 -->
+    <div class="sub">저장된 궤적 (재생 = 동작 재현 + 데이터 기록)</div>
+    <div id="traj-list" style="display:flex;flex-direction:column;gap:3px">
+      <div style="font-size:.65rem;color:#333;padding:4px">없음 — 위에서 기록</div>
     </div>
   </div>
 
@@ -2069,38 +2139,51 @@ setInterval(async () => {
   else
     $('auto-bar').textContent = 'Ready';
 
-
 }, 800);
 
-// Jog
+// Jog — 여러 축을 동시에 누르면 합성된(대각선) 이동으로 전송
 const getSpeed = () => parseInt($('jog-speed').value) || 5;
-let _jogAxis = null;
-const jogStart = axis => {
-  if (_jogAxis === axis) return;
-  _jogAxis = axis;
+let _activeAxes = new Set();
+const _jogSend = () => {
+  api('POST','/jog/start', {axis: [..._activeAxes].join(','), speed: getSpeed()});
+};
+const jogAdd = axis => {
+  if (_activeAxes.has(axis)) return;
+  _activeAxes.add(axis);
   const el = document.getElementById('jb-' + axis);
   if (el) el.classList.add('jogging');
-  api('POST','/jog/start',{axis, speed:getSpeed()});
+  _jogSend();
 };
-const jogStop = () => {
-  if (!_jogAxis) return;
-  const el = document.getElementById('jb-' + _jogAxis);
+const jogRemove = axis => {
+  if (!_activeAxes.has(axis)) return;
+  _activeAxes.delete(axis);
+  const el = document.getElementById('jb-' + axis);
   if (el) el.classList.remove('jogging');
-  _jogAxis = null;
-  api('POST','/jog/stop');
+  if (_activeAxes.size === 0) api('POST','/jog/stop');
+  else _jogSend();
+};
+const jogStopAll = () => {
+  _activeAxes.forEach(axis => {
+    const el = document.getElementById('jb-' + axis);
+    if (el) el.classList.remove('jogging');
+  });
+  if (_activeAxes.size > 0) { _activeAxes.clear(); api('POST','/jog/stop'); }
 };
 document.querySelectorAll('.jb[data-axis]').forEach(btn => {
   const ax = btn.dataset.axis;
-  btn.addEventListener('mousedown',  e => { e.preventDefault(); jogStart(ax); });
-  btn.addEventListener('touchstart', e => { e.preventDefault(); jogStart(ax); });
-  btn.addEventListener('mouseup',    () => jogStop());
-  btn.addEventListener('touchend',   () => jogStop());
-  btn.addEventListener('mouseleave', () => { if(_jogAxis===ax) jogStop(); });
+  btn.addEventListener('mousedown',  e => { e.preventDefault(); jogAdd(ax); });
+  btn.addEventListener('touchstart', e => { e.preventDefault(); jogAdd(ax); });
+  btn.addEventListener('mouseup',    () => jogRemove(ax));
+  btn.addEventListener('touchend',   () => jogRemove(ax));
+  btn.addEventListener('mouseleave', () => jogRemove(ax));
 });
 const KEY_MAP = {
   'ArrowLeft':'Y+',  'ArrowRight':'Y-',
   'ArrowUp':'X+',    'ArrowDown':'X-',
   'z':'Z+', 'Z':'Z+', 'x':'Z-', 'X':'Z-',
+  'a':'Rz-', 'A':'Rz-', 'd':'Rz+', 'D':'Rz+',   // 회전(yaw)
+  'r':'Ry+', 'R':'Ry+', 'f':'Ry-', 'F':'Ry-',   // 회전(pitch)
+  't':'Rx+', 'T':'Rx+', 'g':'Rx-', 'G':'Rx-',   // 회전(roll)
 };
 let _gripJogging = false;
 document.addEventListener('keydown', e => {
@@ -2119,7 +2202,7 @@ document.addEventListener('keydown', e => {
   if (k==='q'||k==='Q') { api('POST','/gripper/grip');    return; }
   if (k==='w'||k==='W') { api('POST','/gripper/release'); return; }
   const ax = KEY_MAP[k];
-  if (ax) { jogStart(ax); e.preventDefault(); }
+  if (ax) { jogAdd(ax); e.preventDefault(); }
 });
 document.addEventListener('keyup', e => {
   const k = e.key;
@@ -2129,9 +2212,9 @@ document.addEventListener('keyup', e => {
     e.preventDefault(); return;
   }
   const ax = KEY_MAP[k];
-  if (ax && _jogAxis===ax) { jogStop(); e.preventDefault(); }
+  if (ax) { jogRemove(ax); e.preventDefault(); }
 });
-window.addEventListener('blur', () => jogStop());
+window.addEventListener('blur', () => jogStopAll());
 
 // Capture pose
 const capturePose = async () => {
@@ -2231,9 +2314,10 @@ const wcRefresh = async () => {
   if (ghBtn) ghBtn.disabled = !d.home_set;
 
   // Noise
-  const nxy = $('wc-nxy'); const nz = $('wc-nz');
-  if (nxy) nxy.value = d.noise_xy_mm;
-  if (nz)  nz.value  = d.noise_z_mm;
+  const nxy = $('wc-nxy'); const nz = $('wc-nz'); const nrot = $('wc-nrot');
+  if (nxy)  nxy.value  = d.noise_xy_mm;
+  if (nz)   nz.value   = d.noise_z_mm;
+  if (nrot) nrot.value = d.noise_rot_deg;
 
   // Waypoints list
   const listEl = $('wc-wp-list');
@@ -2242,14 +2326,17 @@ const wcRefresh = async () => {
       listEl.innerHTML = '<div style="font-size:.65rem;color:#333;padding:4px">없음 — 아래에서 추가</div>';
     } else {
       listEl.innerHTML = d.waypoints.map((wp, i) => {
-        const noiseTag  = wp.noise   ? '<span style="color:#FF6B00;font-size:.58rem">±noise</span>' : '';
+        const noiseTag  = wp.noise    ? '<span style="color:#FF6B00;font-size:.58rem">±xyz</span>' : '';
+        const rxTag     = wp.noise_rx ? '<span style="color:#3B82F6;font-size:.58rem">±rx</span>'  : '';
+        const ryTag      = wp.noise_ry ? '<span style="color:#A855F7;font-size:.58rem">±ry</span>'  : '';
+        const rzTag     = wp.noise_rz ? '<span style="color:#EC4899;font-size:.58rem">±rz</span>'  : '';
         const gripTag   = wp.gripper ? `<span style="color:#22C55E;font-size:.58rem">${wp.gripper}</span>` : '';
         const pos = wp.values ? `(${wp.values[0].toFixed(0)}, ${wp.values[1].toFixed(0)}, ${wp.values[2].toFixed(0)})` : '';
         return `<div style="background:#1a1a1a;border:1px solid #2a2a2a;border-radius:4px;padding:5px 7px;display:flex;align-items:center;gap:5px">
           <span style="font-size:.62rem;color:#555;min-width:14px">${i+1}</span>
           <span style="font-size:.72rem;color:#FF6B00;font-weight:600;min-width:70px">${wp.name}</span>
           <span style="font-size:.62rem;color:#444;flex:1">${pos}</span>
-          ${noiseTag} ${gripTag}
+          ${noiseTag} ${rxTag} ${ryTag} ${rzTag} ${gripTag}
           <button onclick="api('POST','/wc/waypoint/goto',{name:'${wp.name}'})" style="padding:2px 6px;font-size:.62rem">→</button>
           <button onclick="wcDeleteWp('${wp.name}')" style="padding:2px 6px;font-size:.62rem;border-color:#EF4444;color:#EF4444">✕</button>
         </div>`;
@@ -2270,12 +2357,16 @@ const wcCaptureHome = async () => {
   if (d && d.ok) { addLog('✓ Home 캡처됨'); wcRefresh(); }
 };
 const wcCaptureWp = async () => {
-  const name    = $('wc-wp-name').value.trim();
-  const gripper = $('wc-wp-gripper').value;
-  const noise   = $('wc-wp-noise').checked;
-  const speed   = parseFloat($('wc-wp-speed').value) || 40;
+  const name     = $('wc-wp-name').value.trim();
+  const gripper  = $('wc-wp-gripper').value;
+  const noise    = $('wc-wp-noise').checked;
+  const noise_rx = $('wc-wp-noise-rx').checked;
+  const noise_ry = $('wc-wp-noise-ry').checked;
+  const noise_rz = $('wc-wp-noise-rz').checked;
+  const speed    = parseFloat($('wc-wp-speed').value) || 40;
   if (!name) { addLog('✗ 이름 입력 필요'); return; }
-  const d = await api('POST', '/wc/waypoint/capture', {name, noise, gripper, speed});
+  const d = await api('POST', '/wc/waypoint/capture',
+    {name, noise, noise_rx, noise_ry, noise_rz, gripper, speed});
   if (d && d.ok) { addLog(`✓ Waypoint 추가: ${name}`); wcRefresh(); }
 };
 const wcDeleteWp = async (name) => {
@@ -2283,10 +2374,11 @@ const wcDeleteWp = async (name) => {
   if (d && d.ok) { addLog(`✓ 삭제: ${name}`); wcRefresh(); }
 };
 const wcSetNoise = async () => {
-  const xy = parseFloat($('wc-nxy').value) || 10;
-  const z  = parseFloat($('wc-nz').value)  || 3;
-  const d = await api('POST', '/wc/noise', {xy_mm: xy, z_mm: z});
-  if (d && d.ok) addLog(`✓ Noise: XY±${xy}mm Z±${z}mm`);
+  const xy  = parseFloat($('wc-nxy').value)  || 10;
+  const z   = parseFloat($('wc-nz').value)   || 3;
+  const rot = parseFloat($('wc-nrot').value) || 3;
+  const d = await api('POST', '/wc/noise', {xy_mm: xy, z_mm: z, rot_deg: rot});
+  if (d && d.ok) addLog(`✓ Noise: XY±${xy}mm Z±${z}mm Rot±${rot}deg`);
 };
 const wcAutoCollect = () => {
   const n = parseInt($('wc-auto-n').value) || 10;
@@ -2297,6 +2389,69 @@ const wcAutoCollect = () => {
 // WC 상태 2초마다 갱신
 setInterval(wcRefresh, 2000);
 wcRefresh();
+
+// ── Trajectory Teach & Replay ───────────────────────────────────────────────
+const trajRefresh = async () => {
+  const d = await api('GET', '/traj/status');
+  if (!d || !d.ok) return;
+
+  const stEl = $('traj-teach-status');
+  if (stEl) {
+    if (d.running)       { stEl.textContent = '▶ 재생 중…';        stEl.style.color = '#FF6B00'; }
+    else if (d.teaching) { stEl.textContent = '● 기록 중 — 로봇을 손으로 움직이세요 → 끝나면 이름 입력 후 저장'; stEl.style.color = '#22C55E'; }
+    else                 { stEl.textContent = '대기';              stEl.style.color = '#555'; }
+  }
+  const idleRow = $('traj-idle-row');
+  const recRow  = $('traj-recording-row');
+  if (idleRow) idleRow.style.display = d.teaching ? 'none' : 'flex';
+  if (recRow)  recRow.style.display  = d.teaching ? 'flex' : 'none';
+
+  const listEl = $('traj-list');
+  if (listEl) {
+    if (!d.trajectories || d.trajectories.length === 0) {
+      listEl.innerHTML = '<div style="font-size:.65rem;color:#333;padding:4px">없음 — 위에서 기록</div>';
+    } else {
+      listEl.innerHTML = d.trajectories.map(t => {
+        const dur = (t.seconds != null) ? `${t.seconds.toFixed(1)}s` : '?s';
+        return `<div style="background:#1a1a1a;border:1px solid #2a2a2a;border-radius:4px;padding:5px 7px;display:flex;align-items:center;gap:5px">
+          <span style="font-size:.72rem;color:#FF6B00;font-weight:600;flex:1">${t.name}</span>
+          <span style="font-size:.62rem;color:#444">${dur}</span>
+          <button onclick="trajPlay('${t.name}')" style="padding:3px 8px;font-size:.65rem;border-color:#22C55E;color:#22C55E">▶ 재생</button>
+          <button onclick="trajDelete('${t.name}')" style="padding:3px 8px;font-size:.65rem;border-color:#EF4444;color:#EF4444">✕</button>
+        </div>`;
+      }).join('');
+    }
+  }
+};
+
+const trajRecordStart = async () => {
+  const d1 = await api('POST', '/traj/teach/enter');
+  if (!d1 || !d1.ok) { addLog('✗ 녹화 시작 실패'); return; }
+  const d2 = await api('POST', '/traj/teach/start');
+  if (d2 && d2.ok) addLog('✓ 녹화 시작 — 로봇을 손으로 움직이세요');
+  trajRefresh();
+};
+const trajSave = async () => {
+  const name = $('traj-name').value.trim();
+  if (!name) { addLog('✗ 이름 입력 필요'); return; }
+  const d = await api('POST', '/traj/teach/save', {name});
+  if (d && d.ok) { addLog(`✓ 궤적 저장: ${name}`); $('traj-name').value = ''; trajRefresh(); }
+};
+const trajCancel = async () => {
+  const d = await api('POST', '/traj/teach/cancel');
+  if (d && d.ok) { addLog('✓ 기록 취소'); trajRefresh(); }
+};
+const trajPlay = (name) => {
+  api('POST', '/traj/play', {name, record: true}).then(trajRefresh);
+  addLog(`▶ 재생: ${name}`);
+};
+const trajDelete = async (name) => {
+  const d = await api('POST', '/traj/delete', {name});
+  if (d && d.ok) { addLog(`✓ 삭제: ${name}`); trajRefresh(); }
+};
+
+setInterval(trajRefresh, 2000);
+trajRefresh();
 </script>
 </body>
 </html>"""
