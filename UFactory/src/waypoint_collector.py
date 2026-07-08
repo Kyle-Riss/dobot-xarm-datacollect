@@ -41,6 +41,7 @@ class WaypointCollector:
         self.home_speed:  float = 25.0
         self.noise_xy_mm: float = 10.0
         self.noise_z_mm:  float = 3.0
+        self.noise_rot_deg: float = 3.0   # rx/ry/rz 노이즈 폭 (deg), waypoint별 noise_rx/ry/rz로 축 선택
         self.waypoints:   List[Dict[str, Any]] = []
 
         self._stop_requested = False
@@ -57,6 +58,7 @@ class WaypointCollector:
             "home_speed":    self.home_speed,
             "noise_xy_mm":   self.noise_xy_mm,
             "noise_z_mm":    self.noise_z_mm,
+            "noise_rot_deg": self.noise_rot_deg,
             "waypoints":     self.waypoints,
         }
         with open(WAYPOINTS_FILE, "w", encoding="utf-8") as f:
@@ -68,11 +70,12 @@ class WaypointCollector:
         try:
             with open(WAYPOINTS_FILE, encoding="utf-8") as f:
                 data = json.load(f)
-            self.home_joints  = data.get("home_joints")
-            self.home_speed   = data.get("home_speed", 25.0)
-            self.noise_xy_mm  = data.get("noise_xy_mm", 10.0)
-            self.noise_z_mm   = data.get("noise_z_mm", 3.0)
-            self.waypoints    = data.get("waypoints", [])
+            self.home_joints   = data.get("home_joints")
+            self.home_speed    = data.get("home_speed", 25.0)
+            self.noise_xy_mm   = data.get("noise_xy_mm", 10.0)
+            self.noise_z_mm    = data.get("noise_z_mm", 3.0)
+            self.noise_rot_deg = data.get("noise_rot_deg", 3.0)
+            self.waypoints     = data.get("waypoints", [])
         except Exception as e:
             self._log(f"[WaypointCollector] load error: {e}")
 
@@ -90,20 +93,25 @@ class WaypointCollector:
         return True
 
     def capture_waypoint(self, name: str, noise: bool = False,
+                         noise_rx: bool = False, noise_ry: bool = False, noise_rz: bool = False,
                          gripper: Optional[str] = None,
                          speed: float = 40.0) -> bool:
-        """현재 Cartesian 위치를 waypoint로 저장/업데이트."""
+        """현재 Cartesian 위치를 waypoint로 저장/업데이트.
+        noise: X/Y/Z 위치 노이즈, noise_rx/ry/rz: 해당 회전축에 개별적으로 노이즈 적용."""
         pose = self.robot.get_current_pose_from_feedback()
         if pose is None:
             self._log(f"capture_waypoint({name}): pose 읽기 실패")
             return False
         wp = {
-            "name":    name,
-            "type":    "cartesian",
-            "values":  [round(v, 4) for v in pose[:6]],
-            "speed":   speed,
-            "noise":   noise,
-            "gripper": gripper,   # None | "grip" | "release"
+            "name":     name,
+            "type":     "cartesian",
+            "values":   [round(v, 4) for v in pose[:6]],
+            "speed":    speed,
+            "noise":    noise,
+            "noise_rx": noise_rx,
+            "noise_ry": noise_ry,
+            "noise_rz": noise_rz,
+            "gripper":  gripper,   # None | "grip" | "release"
         }
         # 이름 중복이면 덮어쓰기
         for i, existing in enumerate(self.waypoints):
@@ -134,17 +142,31 @@ class WaypointCollector:
 
     # ── Noise ────────────────────────────────────────────────────────────────
 
-    def _apply_noise(self, values: List[float]) -> List[float]:
+    def _apply_noise(self, values: List[float], wp: Dict) -> List[float]:
+        """wp['noise']로 X/Y/Z, wp['noise_rx'/'ry'/'rz']로 각 회전축을 독립적으로 흔든다.
+        회전 노이즈는 절대 rx/ry/rz 값에 직접 더해짐(베이스 좌표계 기준, 툴 로컬 축 아님)."""
         x, y, z, rx, ry, rz = values
-        for _ in range(20):
-            nx = x + random.uniform(-self.noise_xy_mm, self.noise_xy_mm)
-            ny = y + random.uniform(-self.noise_xy_mm, self.noise_xy_mm)
-            nz = z + random.uniform(-self.noise_z_mm,  self.noise_z_mm)
-            cx, cy, cz = _clamp_to_safe(nx, ny, nz)
-            if abs(cx - nx) < 1 and abs(cy - ny) < 1 and abs(cz - nz) < 1:
-                return [cx, cy, cz, rx, ry, rz]
-        # 안전 범위 밖이면 clamped 값 반환
-        return list(_clamp_to_safe(x, y, z)) + [rx, ry, rz]
+
+        if wp.get("noise"):
+            for _ in range(20):
+                nx = x + random.uniform(-self.noise_xy_mm, self.noise_xy_mm)
+                ny = y + random.uniform(-self.noise_xy_mm, self.noise_xy_mm)
+                nz = z + random.uniform(-self.noise_z_mm,  self.noise_z_mm)
+                cx, cy, cz = _clamp_to_safe(nx, ny, nz)
+                if abs(cx - nx) < 1 and abs(cy - ny) < 1 and abs(cz - nz) < 1:
+                    x, y, z = cx, cy, cz
+                    break
+            else:
+                x, y, z = _clamp_to_safe(x, y, z)
+
+        if wp.get("noise_rx"):
+            rx += random.uniform(-self.noise_rot_deg, self.noise_rot_deg)
+        if wp.get("noise_ry"):
+            ry += random.uniform(-self.noise_rot_deg, self.noise_rot_deg)
+        if wp.get("noise_rz"):
+            rz += random.uniform(-self.noise_rot_deg, self.noise_rot_deg)
+
+        return [x, y, z, rx, ry, rz]
 
     # ── Motion helpers ────────────────────────────────────────────────────────
 
@@ -162,8 +184,9 @@ class WaypointCollector:
 
     def _goto_waypoint(self, wp: Dict, use_noise: bool = True) -> bool:
         values = list(wp["values"])
-        if use_noise and wp.get("noise"):
-            values = self._apply_noise(values)
+        has_noise = wp.get("noise") or wp.get("noise_rx") or wp.get("noise_ry") or wp.get("noise_rz")
+        if use_noise and has_noise:
+            values = self._apply_noise(values, wp)
 
         x, y, z, rx, ry, rz = values
         speed = float(wp.get("speed", 40.0))
@@ -256,7 +279,9 @@ class WaypointCollector:
         self._stop_requested = True
 
     def goto_waypoint_by_name(self, name: str) -> bool:
-        """웹 UI에서 특정 waypoint로 이동 (noise 없이)."""
+        """웹 UI에서 특정 waypoint로 이동 (noise 없이). name='__home__'이면 Home으로 이동."""
+        if name == "__home__":
+            return self._goto_home()
         for wp in self.waypoints:
             if wp["name"] == name:
                 return self._goto_waypoint(wp, use_noise=False)
@@ -278,7 +303,8 @@ class WaypointCollector:
             "running":      self._running,
             "home_set":     self.home_joints is not None,
             "home_joints":  self.home_joints,
-            "noise_xy_mm":  self.noise_xy_mm,
-            "noise_z_mm":   self.noise_z_mm,
-            "waypoints":    self.waypoints,
+            "noise_xy_mm":   self.noise_xy_mm,
+            "noise_z_mm":    self.noise_z_mm,
+            "noise_rot_deg": self.noise_rot_deg,
+            "waypoints":     self.waypoints,
         }
