@@ -22,8 +22,15 @@ picture/
 # Waypoints (local machine specific)
 UFactory/src/waypoints.json
 
+# Quest teleop: nested third-party repo (own .git) + isolated venv
+UFactory/quest_teleop/oculus_reader/
+UFactory/quest_teleop/.venv_quest310/
+
 # IDE / Claude
 .vscode/
 .idea/
 **/.claude/
 *.swp
+UFactory/quest_teleop/oculus_reader_original/
+UFactory/quest_teleop/apk_backup/
+UFactory/quest_teleop/webxr_bridge/certs/
