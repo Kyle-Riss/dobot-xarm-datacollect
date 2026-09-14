@@ -392,7 +392,15 @@ class XArmController:
                 self._arm.set_reduced_joint_range(flat_joint_limits, is_radian=False)
                 self._arm.set_reduced_mode(True)
                 print("  [safety] reduced mode ON  (X:100~750, Y:-550~550, Z:-100~650 mm)")
-                print(f"  [safety] joint limits: J2[-118~120] J3[-225~11] J5[-97~180] deg")
+                # 🔴 문자열로 적어두면 _JOINT_LIMITS_DEG 를 고쳐도 로그는 안 따라간다
+                #    (실제로 2026-07-16 보정 뒤 옛 값을 계속 찍고 있었다). 적용되는
+                #    배열에서 그대로 만들어 어긋날 수 없게 한다. ±360 인 축은 생략.
+                _lim = " ".join(
+                    f"J{i + 1}[{lo:g}~{hi:g}]"
+                    for i, (lo, hi) in enumerate(self._JOINT_LIMITS_DEG)
+                    if abs(lo) < 300 or abs(hi) < 300
+                )
+                print(f"  [safety] joint limits: {_lim} deg")
             else:
                 print(f"  [safety] reduced mode already ON  boundary={self._arm.reduced_tcp_boundary}")
                 # joint limits 항상 재확인
