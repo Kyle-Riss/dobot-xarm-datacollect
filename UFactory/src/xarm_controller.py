@@ -386,7 +386,10 @@ class XArmController:
                 self._arm.set_reduced_max_joint_speed(100, is_radian=False)
                 self._arm.set_reduced_max_tcp_speed(300)
                 # xacro 기반 joint 소프트웨어 한계 적용
-                self._arm.set_reduced_joint_range(self._JOINT_LIMITS_DEG, is_radian=False)
+                # SDK set_reduced_joint_range는 중첩 pair가 아니라 평탄화된
+                # [min1,max1,min2,max2,...] 12개 값을 요구함(len(joint_range) >= axis*2 assert).
+                flat_joint_limits = [v for pair in self._JOINT_LIMITS_DEG for v in pair]
+                self._arm.set_reduced_joint_range(flat_joint_limits, is_radian=False)
                 self._arm.set_reduced_mode(True)
                 print("  [safety] reduced mode ON  (X:100~750, Y:-550~550, Z:-100~650 mm)")
                 print(f"  [safety] joint limits: J2[-118~120] J3[-225~11] J5[-97~180] deg")
@@ -395,7 +398,8 @@ class XArmController:
                 # joint limits 항상 재확인
                 cur = self._arm.reduced_joint_limits
                 if cur and any(abs(c[0]) > 300 for c in cur[:6]):
-                    self._arm.set_reduced_joint_range(self._JOINT_LIMITS_DEG, is_radian=False)
+                    flat_joint_limits = [v for pair in self._JOINT_LIMITS_DEG for v in pair]
+                    self._arm.set_reduced_joint_range(flat_joint_limits, is_radian=False)
                     print("  [safety] joint limits re-applied")
             if not self._arm.is_collision_rebound:
                 self._arm.set_collision_rebound(True)
