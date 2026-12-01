@@ -3,6 +3,20 @@
 Dobot E6 및 UFactory xArm6 두 가지 로봇 암을 지원하는 **VLA(Vision-Language-Action) 학습용 데이터 수집 시스템**.  
 FastAPI 웹 서버 + ROS2 Humble 동기화 레코더로 로봇 상태와 카메라 프레임을 정밀 정합하여 저장합니다.
 
+
+## Papers
+
+| Paper | Robot | Tag |
+|---|---|---|
+| Layer-Selective PEFT of Pi-Zero VLA for Trajectory Prediction and Control on Cross-Embodiment Robot Arms (KCI 2026, 31(11)) | Dobot Magician E6 | `paper1-kci2026` — the 2CAM-Orange collection code (committed 2026-06-03; the `dobot_e6_pick_place_orange_v16` episodes were recorded with it on 2026-05-05, before it was committed) |
+
+The xArm6 data of *Decision-Window Oversampling for Scene-Text Grounding VLA Policies* was
+recorded with a later ROS 2 collector (`xarm_vla_collector`), not with `UFactory/` here.
+
+Third-party code: `dobot_api.py`, `files/`, `picture/` and `.changelog` are from Dobot's TCP/IP
+Python SDK; `MvImport/` is HIKRobot's MVS SDK Python wrapper. `vla_dataset/` holds three short
+sample recordings that show the output format.
+
 ---
 
 ## 지원 로봇
