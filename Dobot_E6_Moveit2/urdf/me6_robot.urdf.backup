@@ -32,7 +32,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/base_link.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/base_link.STL" />
       </geometry>
       <material
         name="">
@@ -46,7 +46,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/base_link.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/base_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -80,7 +80,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link1.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link1.STL" />
       </geometry>
       <material
         name="">
@@ -94,7 +94,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link1.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link1.STL" />
       </geometry>
     </collision>
   </link>
@@ -138,7 +138,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link2.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link2.STL" />
       </geometry>
       <material
         name="">
@@ -152,7 +152,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link2.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link2.STL" />
       </geometry>
     </collision>
   </link>
@@ -196,7 +196,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link3.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link3.STL" />
       </geometry>
       <material
         name="">
@@ -210,7 +210,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link3.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link3.STL" />
       </geometry>
     </collision>
   </link>
@@ -254,7 +254,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link4.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link4.STL" />
       </geometry>
       <material
         name="">
@@ -268,7 +268,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link4.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link4.STL" />
       </geometry>
     </collision>
   </link>
@@ -312,7 +312,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link5.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link5.STL" />
       </geometry>
       <material
         name="">
@@ -326,7 +326,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link5.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link5.STL" />
       </geometry>
     </collision>
   </link>
@@ -370,7 +370,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link6.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link6.STL" />
       </geometry>
       <material
         name="">
@@ -384,7 +384,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/Link6.STL" />
+          filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/Link6.STL" />
       </geometry>
     </collision>
   </link>

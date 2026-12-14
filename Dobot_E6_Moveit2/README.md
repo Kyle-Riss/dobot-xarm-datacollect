@@ -293,7 +293,7 @@ controller.move_to_joint_values(joint_angles, execute=False)
 2. 모든 mesh 경로를 실제 경로로 수정:
    ```xml
    <!-- 변경 전 -->
-   <mesh filename="file:///home/<user>/26kp/ydg/isaac-sim/Mesh/me6/base_link.STL" />
+   <mesh filename="file:///<dobot_assets>/isaac-sim/Mesh/me6/base_link.STL" />
    
    <!-- 변경 후 (실제 경로로) -->
    <mesh filename="file:///home/<user>/Dobot_E6_Moveit2/urdf/me6_robot/base_link.STL" />
