@@ -8,10 +8,10 @@ FastAPI 웹 서버 + ROS2 Humble 동기화 레코더로 로봇 상태와 카메�
 
 | Paper | Robot | Tag |
 |---|---|---|
-| Layer-Selective PEFT of Pi-Zero VLA for Trajectory Prediction and Control on Cross-Embodiment Robot Arms (KCI 2026, 31(11)) | Dobot Magician E6 | `paper1-kci2026` — the 2CAM-Orange collection code (committed 2026-06-03; the `dobot_e6_pick_place_orange_v16` episodes were recorded with it on 2026-05-05, before it was committed) |
+| Layer-Selective PEFT of Pi-Zero VLA for Trajectory Prediction and Control on Cross-Embodiment Robot Arms (JKSCI 31(11), 167–180, 2026) | Dobot Magician E6 | `paper1-kci2026` — the 2CAM-Orange collection code (committed 2026-06-03; the `dobot_e6_pick_place_orange_v16` episodes were recorded with it on 2026-05-05, before it was committed) |
 
-The xArm6 data of *Decision-Window Oversampling for Scene-Text Grounding VLA Policies* was
-recorded with a later ROS 2 collector (`xarm_vla_collector`), not with `UFactory/` here.
+The xArm6 book-shelving data of the follow-up paper was recorded with a later ROS 2 collector
+(`xarm_vla_collector`), not with `UFactory/` here.
 
 Third-party code: `dobot_api.py`, `files/`, `picture/` and `.changelog` are from Dobot's TCP/IP
 Python SDK; `MvImport/` is HIKRobot's MVS SDK Python wrapper. `vla_dataset/` holds three short
