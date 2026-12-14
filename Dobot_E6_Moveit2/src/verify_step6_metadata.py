@@ -5,7 +5,7 @@ Step 6 검증: 메타데이터 앵커 필드 확인
 - episode_meta_ready emit에 pick_anchor / place_anchor 추가
 - 실행: python verify_step6_metadata.py
 """
-import re, json, os, tempfile
+import re, json, os
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pick_place_gui_new.py")
 code = open(SRC).read()

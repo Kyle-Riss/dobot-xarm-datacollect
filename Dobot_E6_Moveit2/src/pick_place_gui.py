@@ -46,8 +46,8 @@ except ImportError:
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QPushButton, QLabel, QLineEdit,
                              QComboBox, QTextEdit, QGroupBox, QGridLayout, QMessageBox, QInputDialog, QCheckBox)
-from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer
-from PyQt5.QtGui import QFont, QImage, QPixmap, QPainter, QPen
+from PyQt5.QtCore import QThread, pyqtSignal, Qt
+from PyQt5.QtGui import QFont, QImage, QPixmap
 import numpy as np
 import cv2
 import time
@@ -678,7 +678,7 @@ class PickPlaceGUI(QMainWindow):
             self.gripper_label.setText("Gripping")
             self.operation_label.setText("Idle")
         else:
-            self.log(f"✗ Pick failed")
+            self.log("✗ Pick failed")
             self.operation_label.setText("Error")
     
     def place_only(self):
@@ -701,7 +701,7 @@ class PickPlaceGUI(QMainWindow):
             self.gripper_label.setText("Released")
             self.operation_label.setText("Idle")
         else:
-            self.log(f"✗ Place failed")
+            self.log("✗ Place failed")
             self.operation_label.setText("Error")
     
     def execute_pick_and_place(self):
@@ -833,7 +833,7 @@ class PickPlaceGUI(QMainWindow):
                         print(f"  Z range: {z_min:.2f} ~ {z_max:.2f} mm (range: {z_range:.2f} mm)")
                         if z_range < 10:
                             print(f"  ⚠️  Warning: Z height variation is small ({z_range:.2f}mm)")
-                            print(f"     Consider collecting points at different Z heights for better accuracy")
+                            print("     Consider collecting points at different Z heights for better accuracy")
                     
                     # Validate calibration accuracy
                     num_points = data.get('num_points', 0)
@@ -851,7 +851,7 @@ class PickPlaceGUI(QMainWindow):
                         y_range = max(y_coords) - min(y_coords)
                         
                         if x_range < 50 or y_range < 50:
-                            self.log(f"  ⚠️  Warning: Calibration points are clustered")
+                            self.log("  ⚠️  Warning: Calibration points are clustered")
                             self.log(f"     X range: {x_range:.1f}mm, Y range: {y_range:.1f}mm")
                             self.log("     Spread points across workspace for better accuracy")
             else:
@@ -1111,7 +1111,7 @@ class PickPlaceGUI(QMainWindow):
             return
         
         # Create detailed message
-        msg = f"Calibration Accuracy Report\n\n"
+        msg = "Calibration Accuracy Report\n\n"
         msg += f"Number of calibration points: {accuracy['num_points']}\n\n"
         msg += f"Average error: {accuracy['avg_error']:.2f} mm\n"
         msg += f"Maximum error: {accuracy['max_error']:.2f} mm\n"
@@ -1205,9 +1205,9 @@ class PickPlaceGUI(QMainWindow):
                 max_radius = 450.0
             
             if radius > max_radius:
-                self.log(f"⚠️  Warning: Position may be unreachable")
+                self.log("⚠️  Warning: Position may be unreachable")
                 self.log(f"   Radius: {radius:.1f} mm (estimated max for Z={z_height:.1f}mm: {max_radius:.1f} mm)")
-                self.log(f"   Note: Calibration data shows similar positions (Z=74-79mm, radius 350-450mm) are reachable")
+                self.log("   Note: Calibration data shows similar positions (Z=74-79mm, radius 350-450mm) are reachable")
                 reply = QMessageBox.question(self, "Position Warning", 
                                             f"Converted position:\n\n"
                                             f"X: {robot_pos[0]:.1f} mm\n"
@@ -1386,7 +1386,7 @@ class PickPlaceGUI(QMainWindow):
             elif test_pos[2] < 200 or test_radius > 450:
                 # Medium difficulty: use moderate speed
                 test_velocity = 20.0  # Slow
-                self.log(f"  Using moderate speed (20%) for safety")
+                self.log("  Using moderate speed (20%) for safety")
             else:
                 # Normal position: use standard speed
                 test_velocity = 25.0  # Reduced from 30.0

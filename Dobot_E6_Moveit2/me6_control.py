@@ -14,11 +14,8 @@ Author: Generated for Dobot E6 robot arm
 Date: 2026-01-29
 """
 
-import sys
 import rclpy
 from rclpy.node import Node
-from rclpy.duration import Duration
-from moveit2 import MoveIt2Interface
 from geometry_msgs.msg import PoseStamped, Pose
 from math import pi
 import time

@@ -175,7 +175,7 @@ class WaypointCollector:
             self._log("Home 미설정 — 먼저 Home 캡처 필요")
             return False
         j = self.home_joints
-        self._log(f"→ Home (joint)")
+        self._log("→ Home (joint)")
         ok = self.robot.move_j(j[0], j[1], j[2], j[3], j[4], j[5],
                                velocity=self.home_speed, coordinate_mode=1)
         if ok:

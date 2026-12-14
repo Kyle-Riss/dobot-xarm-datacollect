@@ -3,7 +3,6 @@
 import csv
 import json
 import math
-import statistics as st
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "vla_dataset_random_pose"

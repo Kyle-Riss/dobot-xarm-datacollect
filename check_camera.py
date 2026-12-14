@@ -13,7 +13,6 @@ python check_camera.py
 """
 
 import cv2
-import sys
 import subprocess
 
 def scan_cameras(max_index=20, backend=None):
@@ -213,7 +212,7 @@ def main():
         
         while True:
             try:
-                choice = input(f"\n테스트할 카메라 번호: ").strip()
+                choice = input("\n테스트할 카메라 번호: ").strip()
                 selected_camera = int(choice)
                 
                 if any(cam['index'] == selected_camera for cam in cameras):
@@ -228,7 +227,7 @@ def main():
     if test_camera(selected_camera):
         print("\n✅ 카메라 테스트 완료!")
         print("\n이제 camera_calibration.py를 실행하여 캘리브레이션을 진행하세요:")
-        print(f"   python camera_calibration.py")
+        print("   python camera_calibration.py")
         print(f"   (카메라 인덱스: {selected_camera})")
     else:
         print("\n❌ 카메라 테스트 실패")

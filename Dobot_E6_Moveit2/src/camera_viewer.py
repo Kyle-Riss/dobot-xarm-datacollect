@@ -9,7 +9,6 @@ import os
 import cv2
 import numpy as np
 from ctypes import *
-import time
 from typing import Optional, Tuple
 
 # Windows 콘솔 UTF-8 인코딩 설정

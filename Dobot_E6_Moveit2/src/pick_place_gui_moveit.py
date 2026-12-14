@@ -21,14 +21,11 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-import numpy as np
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGroupBox, QGridLayout, QLabel, QLineEdit, QPushButton, QTextEdit,
     QDoubleSpinBox, QMessageBox
 )
-from PyQt5.QtCore import QTimer, Qt
-from PyQt5.QtGui import QFont
 
 # Robot control (same as pick_place_gui.py)
 current_dir = os.path.dirname(os.path.abspath(__file__))

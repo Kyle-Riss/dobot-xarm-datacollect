@@ -21,7 +21,6 @@ HIK + ZED 두 카메라를 ApproximateTimeSynchronizer 로 동기화하여
 import threading
 import queue
 import os
-import time
 import numpy as np
 import cv2
 

@@ -13,7 +13,6 @@ Observation: joint_angles[t] 6-dim + gripper[t] 1-dim
 min_std=1e-3 적용 (j5/rx/ry/rz near-zero 보호)
 """
 
-import os
 import sys
 import argparse
 import json
@@ -123,7 +122,7 @@ def compute(data_dir: str) -> dict:
 
     # delta 참고값 (학습 action이 delta인 경우 확인용)
     delta_J = np.concatenate(act_joints, axis=0) - np.concatenate(obs_joints, axis=0)
-    print(f"\n=== Delta-action 참고 (j3 SNR 확인용) ===")
+    print("\n=== Delta-action 참고 (j3 SNR 확인용) ===")
     print(f"{'dim':<10} {'mean':>9} {'std':>8} {'q01':>8} {'q99':>8} {'SNR=|mean|/std':>15}")
     for i, name in enumerate(["j1","j2","j3","j4","j5","j6"]):
         m = delta_J[:, i].mean()

@@ -177,7 +177,7 @@ class DobotE6Controller:
         result_str = str(result).strip()
         self.last_move_response = result_str
         if "Control Mode Is Not Tcp" in result_str or "Not Tcp" in result_str:
-            print(f"✗ RelMovJUser failed: Robot not in TCP mode")
+            print("✗ RelMovJUser failed: Robot not in TCP mode")
             return False
         err = re.search(r'\{([^\}]*)\}', result_str)
         if err:
@@ -336,13 +336,13 @@ class DobotE6Controller:
         
         # Check for "Control Mode Is Not Tcp" error - this means robot is not in TCP mode
         if "Control Mode Is Not Tcp" in result_str or "Not Tcp" in result_str:
-            print(f"✗ Movement failed: Robot is not in TCP mode")
+            print("✗ Movement failed: Robot is not in TCP mode")
             print(f"  Response: {result_str}")
             print(f"  Target: ({x:.1f}, {y:.1f}, {z:.1f}, {rx:.1f}, {ry:.1f}, {rz:.1f})")
-            print(f"  ⚠️  Solution: Robot needs to be in TCP control mode")
-            print(f"     This usually means the robot controller is in a different mode")
-            print(f"     (e.g., joint mode, manual mode, or teaching mode)")
-            print(f"     Please switch the robot to TCP mode using the controller")
+            print("  ⚠️  Solution: Robot needs to be in TCP control mode")
+            print("     This usually means the robot controller is in a different mode")
+            print("     (e.g., joint mode, manual mode, or teaching mode)")
+            print("     Please switch the robot to TCP mode using the controller")
             return False
         
         # 응답 형식: "ErrorID,{QueuedCmdID},CommandName(...)"
@@ -392,7 +392,7 @@ class DobotE6Controller:
                             if radius is not None:
                                 print(f"  Problem: Low Z ({z:.1f}mm) + Large radius ({radius:.1f}mm) combination")
                             else:
-                                print(f"  Problem: IK solution not found for target position")
+                                print("  Problem: IK solution not found for target position")
                             self.clear_error()
                             
                             # Try with simple waypoint strategy if enabled (minimal Z adjustment)
@@ -419,7 +419,7 @@ class DobotE6Controller:
                                         # Now try target Z
                                         final_result = self.dashboard.MovJ(x, y, z, rx, ry, rz, 0, v=int(velocity))
                                         if final_result and final_result != "" and not str(final_result).strip().startswith("-"):
-                                            print(f"✓ Reached target via waypoint")
+                                            print("✓ Reached target via waypoint")
                                             return True
                             
                             print("  Solution:")
@@ -455,16 +455,16 @@ class DobotE6Controller:
             else:
                 # Unknown format starting with "0," - check for common error messages
                 if "Control Mode Is Not Tcp" in result_str or "Not Tcp" in result_str:
-                    print(f"✗ Movement failed: Robot is not in TCP mode")
+                    print("✗ Movement failed: Robot is not in TCP mode")
                     print(f"  Response: {result_str}")
                     print(f"  Target: ({x:.1f}, {y:.1f}, {z:.1f}, {rx:.1f}, {ry:.1f}, {rz:.1f})")
-                    print(f"  ⚠️  Solution: Robot needs to be in TCP control mode")
-                    print(f"     Please switch the robot to TCP mode using the controller")
+                    print("  ⚠️  Solution: Robot needs to be in TCP control mode")
+                    print("     Please switch the robot to TCP mode using the controller")
                     return False
                 
                 # Unknown format starting with "0," - might contain error code in different format
                 print(f"[WARNING] Unknown response format: {result_str}")
-                print(f"[WARNING] Please check robot movement manually")
+                print("[WARNING] Please check robot movement manually")
                 if coordinate_mode == 0:
                     print(f"MovJ → Pose ({x:.1f}, {y:.1f}, {z:.1f}, {rx:.1f}, {ry:.1f}, {rz:.1f})")
                 else:
@@ -473,11 +473,11 @@ class DobotE6Controller:
         
         # Check for "Control Mode Is Not Tcp" in any response format
         if "Control Mode Is Not Tcp" in result_str or "Not Tcp" in result_str:
-            print(f"✗ Movement failed: Robot is not in TCP mode")
+            print("✗ Movement failed: Robot is not in TCP mode")
             print(f"  Response: {result_str}")
             print(f"  Target: ({x:.1f}, {y:.1f}, {z:.1f}, {rx:.1f}, {ry:.1f}, {rz:.1f})")
-            print(f"  ⚠️  Solution: Robot needs to be in TCP control mode")
-            print(f"     Please switch the robot to TCP mode using the controller")
+            print("  ⚠️  Solution: Robot needs to be in TCP control mode")
+            print("     Please switch the robot to TCP mode using the controller")
             return False
         
         # No error detected - success (fallback)
@@ -519,104 +519,6 @@ class DobotE6Controller:
             return 550.0 - (z_height - 300) * (550.0 - 500.0) / (500.0 - 300.0)
         else:
             return 450.0  # 매우 높은 높이: 작은 반경
-        
-        # Check for errors in result
-        if result:
-            # Check if result contains error code
-            result_str = str(result)
-            if "error" in result_str.lower() or result_str.startswith("-"):
-                # Parse error code
-                try:
-                    if result_str.startswith("-"):
-                        error_code = int(result_str.split(',')[0])
-                        if error_code < 0:
-                            print(f"✗ Movement failed with error code: {error_code}")
-                            print(f"  Target: ({x:.1f}, {y:.1f}, {z:.1f}, {rx:.1f}, {ry:.1f}, {rz:.1f})")
-                            
-                            # Clear error first
-                            if error_code == -2:
-                                print("  Error: Inverse kinematics solution not found")
-                                print(f"  Problem: Low Z ({z:.1f}mm) + Large radius ({radius:.1f}mm) combination")
-                                self.clear_error()
-                                
-                                # Try with improved waypoint strategy if enabled
-                                if use_waypoint and coordinate_mode == 0:
-                                    print("  Attempting improved waypoint strategy for IK failure...")
-                                    current_pose = self.get_current_pose_from_feedback()
-                                    if current_pose:
-                                        # Strategy 1: Higher Z first, then move to target XY, then lower Z
-                                        # This is especially effective for low Z + large radius positions
-                                        print("  Strategy 1: Raise Z first, then move to target XY...")
-                                        waypoint_z = max(current_pose[2], z, 200) + 100  # At least 200mm, add 100mm
-                                        
-                                        # First waypoint: higher Z at current XY
-                                        waypoint1_success = self.dashboard.MovJ(
-                                            current_pose[0], current_pose[1], waypoint_z, rx, ry, rz, 0, v=int(velocity)
-                                        )
-                                        
-                                        if waypoint1_success and not str(waypoint1_success).startswith("-"):
-                                            self.wait_for_motion_complete()
-                                            print(f"  ✓ Reached higher Z ({waypoint_z:.1f}mm)")
-                                            
-                                            # Second waypoint: move to target XY at high Z
-                                            waypoint2_success = self.dashboard.MovJ(
-                                                x, y, waypoint_z, rx, ry, rz, 0, v=int(velocity)
-                                            )
-                                            
-                                            if waypoint2_success and not str(waypoint2_success).startswith("-"):
-                                                self.wait_for_motion_complete()
-                                                print(f"  ✓ Reached target XY at high Z")
-                                                
-                                                # Final: lower to target Z (if possible)
-                                                final_result = self.dashboard.MovJ(x, y, z, rx, ry, rz, 0, v=int(velocity))
-                                                if final_result and not str(final_result).startswith("-"):
-                                                    print(f"✓ Reached target via waypoint strategy")
-                                                    return True
-                                                else:
-                                                    print(f"  ⚠️  Could not lower to target Z={z:.1f}mm, but reached XY at Z={waypoint_z:.1f}mm")
-                                                    print(f"  This is a partial success - position is reachable at higher Z")
-                                                    return True  # Partial success
-                                        
-                                        # Strategy 2: Try different orientations if Strategy 1 fails
-                                        print("  Strategy 2: Trying different orientations...")
-                                        alt_orientations = [
-                                            (180, 0, 0),   # Standard
-                                            (0, 0, 0),     # Upright
-                                            (180, 90, 0),  # Rotated
-                                            (90, 0, 0),    # Sideways
-                                        ]
-                                        
-                                        for alt_rx, alt_ry, alt_rz in alt_orientations:
-                                            if (alt_rx, alt_ry, alt_rz) == (rx, ry, rz):
-                                                continue
-                                            
-                                            print(f"  Trying orientation: RX={alt_rx}°, RY={alt_ry}°, RZ={alt_rz}°")
-                                            alt_result = self.dashboard.MovJ(x, y, z, alt_rx, alt_ry, alt_rz, 0, v=int(velocity))
-                                            if alt_result and not str(alt_result).startswith("-"):
-                                                print(f"✓ Reached target with alternative orientation")
-                                                return True
-                                
-                                print("  Solution:")
-                                print("    1. Increase Z height (recommended: 150-250mm)")
-                                print("    2. Move robot to a different position first")
-                                print("    3. Try adjusting orientation angles")
-                                print("    4. Use joint mode for manual control")
-                            elif error_code == -1:
-                                print("  Error: Robot collision or joint limit exceeded")
-                                self.clear_error()
-                                print("  Solution: Check robot position and joint limits")
-                            
-                            return False
-                except Exception as e:
-                    print(f"✗ Error parsing result: {e}")
-                    return False
-            
-            if coordinate_mode == 0:
-                print(f"MovJ → Pose ({x:.1f}, {y:.1f}, {z:.1f}, {rx:.1f}, {ry:.1f}, {rz:.1f})")
-            else:
-                print(f"MovJ → Joint ({x:.1f}°, {y:.1f}°, {z:.1f}°, {rx:.1f}°, {ry:.1f}°, {rz:.1f}°)")
-            return True
-        return False
     
     def move_l(self, x: float, y: float, z: float, rx: float, ry: float, rz: float,
                velocity: float = 50.0, coordinate_mode: int = 0) -> bool:
@@ -644,7 +546,7 @@ class DobotE6Controller:
             max_radius = self._get_max_radius_for_z(z)
             
             if radius > max_radius:
-                print(f"⚠️  Warning: Target position may be unreachable")
+                print("⚠️  Warning: Target position may be unreachable")
                 print(f"   Radius: {radius:.1f} mm (max for Z={z:.1f}mm: {max_radius:.1f} mm)")
             
             if z < 0 or z > 600:

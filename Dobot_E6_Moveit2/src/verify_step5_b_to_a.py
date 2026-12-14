@@ -49,14 +49,14 @@ check('pick_x is None or self.pick_y is None' not in block_b,
 # 파일 전체에서 B_SECTION_POINTS 랜덤 호출 완전히 사라졌는지
 remaining = len(re.findall(r'generate_random_point_in_section\(B_SECTION_POINTS\)', code))
 check(remaining == 0,
-      f"파일 전체 generate_random_point_in_section(B_SECTION_POINTS) 0개 (완전 제거)")
+      "파일 전체 generate_random_point_in_section(B_SECTION_POINTS) 0개 (완전 제거)")
 
 # ── 2. 새 코드 삽입 확인 ──────────────────────────────
 print("\n[2] 새 코드 삽입 확인")
 # B pick
 b_pick_choice = re.findall(r'random\.choice\(B_ANCHORS\)', code)
 check(len(b_pick_choice) >= 2,
-      f"random.choice(B_ANCHORS) 2곳 존재 (A->B place + B->A pick)")
+      "random.choice(B_ANCHORS) 2곳 존재 (A->B place + B->A pick)")
 # A place
 check('random.choice(A_ANCHORS)' in block_b,
       "B->A 블록 내 random.choice(A_ANCHORS) 존재")

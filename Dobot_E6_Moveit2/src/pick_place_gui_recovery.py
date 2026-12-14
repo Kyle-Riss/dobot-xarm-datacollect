@@ -16,8 +16,6 @@ import sys
 import os
 import time
 import random
-import csv
-import shutil
 from datetime import datetime
 
 # Windows 콘솔 UTF-8
@@ -40,7 +38,7 @@ from PyQt5.QtWidgets import (
     QDoubleSpinBox, QMessageBox, QCheckBox
 )
 from PyQt5.QtCore import QTimer, Qt, QThread, pyqtSignal
-from PyQt5.QtGui import QFont, QImage, QPixmap
+from PyQt5.QtGui import QImage, QPixmap
 
 # Robot control
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -1390,7 +1388,7 @@ class PickPlaceGUINew(QMainWindow):
                 f.write(f"Folder: {folder_num}\n")
                 f.write(f"Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
                 f.write(f"Total Frames: {len(self.recorded_data)}\n")
-                f.write(f"Record Rate: 20Hz\n")
+                f.write("Record Rate: 20Hz\n")
                 f.write(f"Step Success: {step_success}\n")
                 f.write(f"Success: {step_success}\n")
                 # Vacuum 명령 기반 (ON 유지 시간, s) — 센서 없을 때 분석용

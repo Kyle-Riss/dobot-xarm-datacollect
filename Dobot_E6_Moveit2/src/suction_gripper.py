@@ -8,7 +8,6 @@ Controls suction gripper via Digital Output
 import sys
 import os
 import time
-from typing import Optional
 
 # Windows 콘솔 UTF-8 인코딩 설정 (안전한 방법)
 if sys.platform == 'win32':

@@ -13,9 +13,8 @@ Trajectory teach & replay — xArm 펌웨어 내장 record/playback 기능 래�
 
 import json
 import os
-import threading
 import time
-from typing import Optional, List, Dict, Any
+from typing import List, Dict, Any
 
 TRAJ_FILE = os.path.join(os.path.dirname(__file__), "trajectories.json")
 

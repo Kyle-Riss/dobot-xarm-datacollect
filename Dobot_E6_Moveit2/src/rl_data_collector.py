@@ -7,12 +7,10 @@ Automatically collect state-action-reward trajectories for RL training
 import os
 import pickle
 import json
-import time
 import numpy as np
 from datetime import datetime
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, Tuple
 import yaml
-from collections import deque
 
 # Import robot modules
 from dobot_e6_controller import DobotE6Controller

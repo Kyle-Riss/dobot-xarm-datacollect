@@ -20,7 +20,6 @@ xArm 6 관절 범위 (xArm User Manual V2.0.0):
   J4: ±360°   J5: -97°~180°    J6: ±360°
 """
 
-import os
 import sys
 import argparse
 import json

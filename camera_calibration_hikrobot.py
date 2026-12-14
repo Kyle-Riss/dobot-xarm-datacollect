@@ -226,20 +226,20 @@ class HikRobotCalibration:
         print("\n" + "=" * 70)
         print("체커보드 이미지 캡처")
         print("=" * 70)
-        print(f"\n체커보드 설정:")
+        print("\n체커보드 설정:")
         print(f"  크기: {self.chessboard_size[0]}x{self.chessboard_size[1]} (내부 코너)")
         print(f"  사각형 크기: {self.square_size}mm")
-        print(f"\n조작 방법:")
-        print(f"  Space   - 이미지 캡처 (최소 15장, 권장 20장 이상)")
-        print(f"  c       - 캘리브레이션 시작")
-        print(f"  +/-     - 밝기 조정 (노출 시간)")
-        print(f"  a       - 자동 노출 ON/OFF")
-        print(f"  q/ESC   - 종료")
-        print(f"\n팁:")
-        print(f"  - 다양한 각도에서 촬영 (정면, 좌우 기울임, 상하 기울임)")
-        print(f"  - 다양한 거리에서 촬영 (가까이, 멀리)")
-        print(f"  - 화면 전체 영역을 커버")
-        print(f"  - 체커보드가 평평하고 흔들리지 않게")
+        print("\n조작 방법:")
+        print("  Space   - 이미지 캡처 (최소 15장, 권장 20장 이상)")
+        print("  c       - 캘리브레이션 시작")
+        print("  +/-     - 밝기 조정 (노출 시간)")
+        print("  a       - 자동 노출 ON/OFF")
+        print("  q/ESC   - 종료")
+        print("\n팁:")
+        print("  - 다양한 각도에서 촬영 (정면, 좌우 기울임, 상하 기울임)")
+        print("  - 다양한 거리에서 촬영 (가까이, 멀리)")
+        print("  - 화면 전체 영역을 커버")
+        print("  - 체커보드가 평평하고 흔들리지 않게")
         print("=" * 70)
         
         captured_count = 0
@@ -267,10 +267,10 @@ class HikRobotCalibration:
             # 체커보드가 검출되면 코너 그리기
             if found:
                 cv2.drawChessboardCorners(display_frame, self.chessboard_size, corners, found)
-                status_text = f"체커보드 검출됨 - Space로 캡처"
+                status_text = "체커보드 검출됨 - Space로 캡처"
                 status_color = (0, 255, 0)
             else:
-                status_text = f"체커보드 찾는 중..."
+                status_text = "체커보드 찾는 중..."
                 status_color = (0, 0, 255)
             
             # 상태 표시
@@ -394,12 +394,12 @@ class HikRobotCalibration:
         print("캘리브레이션 완료!")
         print("=" * 70)
         print(f"\nRMS 재투영 오차: {self.rms_error:.4f} pixels")
-        print(f"  (0.5 미만: 우수, 1.0 미만: 양호, 1.0 이상: 재촬영 권장)")
+        print("  (0.5 미만: 우수, 1.0 미만: 양호, 1.0 이상: 재촬영 권장)")
         
-        print(f"\n카메라 내부 파라미터 (Camera Matrix):")
+        print("\n카메라 내부 파라미터 (Camera Matrix):")
         print(self.camera_matrix)
         
-        print(f"\n왜곡 계수 (Distortion Coefficients):")
+        print("\n왜곡 계수 (Distortion Coefficients):")
         print(self.dist_coeffs.ravel())
         
         return True
@@ -451,7 +451,7 @@ def main():
         try:
             chessboard_size = (int(sys.argv[1]), int(sys.argv[2]))
             square_size = float(sys.argv[3])
-            print(f"\n체커보드 설정 (명령줄 인자):")
+            print("\n체커보드 설정 (명령줄 인자):")
             print(f"  크기: {chessboard_size[0]}x{chessboard_size[1]}")
             print(f"  사각형 크기: {square_size}mm")
         except:
@@ -465,9 +465,9 @@ def main():
         print("\n체커보드 설정 (기본값):")
         print(f"  크기: {chessboard_size[0]}x{chessboard_size[1]} (내부 코너)")
         print(f"  사각형 크기: {square_size}mm")
-        print(f"\n다른 설정을 사용하려면:")
-        print(f"  python camera_calibration_hikrobot.py [가로] [세로] [크기mm]")
-        print(f"  예: python camera_calibration_hikrobot.py 9 6 25")
+        print("\n다른 설정을 사용하려면:")
+        print("  python camera_calibration_hikrobot.py [가로] [세로] [크기mm]")
+        print("  예: python camera_calibration_hikrobot.py 9 6 25")
     
     # 캘리브레이션 객체 생성
     calib = HikRobotCalibration(chessboard_size, square_size)
@@ -494,10 +494,10 @@ def main():
         print("\n" + "=" * 70)
         print("모든 작업 완료!")
         print("=" * 70)
-        print(f"\n다음 단계:")
+        print("\n다음 단계:")
         print(f"  1. 캘리브레이션 파일 사용: {saved_file}")
-        print(f"  2. 로봇-카메라 통합 데이터 수집 시작")
-        print(f"     python robot_camera_logger.py")
+        print("  2. 로봇-카메라 통합 데이터 수집 시작")
+        print("     python robot_camera_logger.py")
         print("=" * 70)
         
     except KeyboardInterrupt:

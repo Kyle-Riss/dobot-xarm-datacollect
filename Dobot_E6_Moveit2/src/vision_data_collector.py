@@ -10,13 +10,12 @@ import time
 import cv2
 import numpy as np
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 import yaml
 
 # Import robot modules
 from dobot_e6_controller import DobotE6Controller
 from suction_gripper import SuctionGripper
-from pick_place_logic import PickAndPlace
 
 
 class CameraInterface:
@@ -264,7 +263,7 @@ class VisionDataCollector:
         self.save_metadata()
         
         print("\n" + "="*60)
-        print(f"✅ DATA COLLECTION COMPLETE")
+        print("✅ DATA COLLECTION COMPLETE")
         print(f"   Total samples: {self.sample_count}")
         print(f"   Images: {self.images_dir}")
         print(f"   Labels: {self.labels_dir}")
@@ -294,7 +293,6 @@ class VisionDataCollector:
 
 def main():
     """Main entry point"""
-    import sys
     
     # Configuration
     robot_ip = "192.168.1.6"

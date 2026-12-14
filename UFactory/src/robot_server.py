@@ -2466,6 +2466,6 @@ if __name__ == "__main__":
         s.connect(("8.8.8.8", 80)); ip = s.getsockname()[0]; s.close()
     except Exception:
         ip = "localhost"
-    print(f"\n  UFactory xArm Robot Server")
+    print("\n  UFactory xArm Robot Server")
     print(f"  Open: http://{ip}:8000\n")
     uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning")

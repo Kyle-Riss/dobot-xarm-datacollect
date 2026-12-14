@@ -3,7 +3,7 @@
 Step 2 검증: generate_point_around_anchor() 함수 확인
 - 실행: python verify_step2_helper.py
 """
-import re, ast, random, math, os
+import re, random, math, os
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pick_place_gui_new.py")
 code = open(SRC).read()
@@ -57,7 +57,7 @@ pt = generate_point_around_anchor(30.0, -377.0)
 check(isinstance(pt, tuple) and len(pt) == 2,
       f"반환값 tuple 2개: {pt}")
 check(isinstance(pt[0], float) and isinstance(pt[1], float),
-      f"x, y 모두 float")
+      "x, y 모두 float")
 
 # ── 3. 범위 검증 (1000회) ─────────────────────────────
 print("\n[3] 범위 검증 (각 앵커 1000회)")
@@ -102,7 +102,7 @@ all_ok = all(
     abs(generate_point_around_anchor(100.0, -350.0, custom_noise)[0] - 100.0) <= custom_noise
     for _ in range(500)
 )
-check(all_ok, f"noise=5.0 override 500회 모두 ±5mm 이내")
+check(all_ok, "noise=5.0 override 500회 모두 ±5mm 이내")
 
 # ── 최종 ───────────────────────────────────────────────
 print("\n" + "="*55)

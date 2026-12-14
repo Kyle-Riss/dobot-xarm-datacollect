@@ -48,7 +48,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGroupBox, QGridLayout, QLabel, QLineEdit, QPushButton, QTextEdit,
     QDoubleSpinBox, QMessageBox, QComboBox, QCheckBox, QInputDialog,
-    QListWidget, QListWidgetItem, QFileDialog, QTabWidget,
+    QListWidget, QFileDialog, QTabWidget,
     QDialog, QFormLayout, QDialogButtonBox
 )
 from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer
@@ -56,7 +56,6 @@ from PyQt5.QtGui import QFont, QImage, QPixmap
 import numpy as np
 import cv2
 import time
-from typing import Optional, Tuple, List, Dict
 from datetime import datetime
 
 # Import robot control modules (paths already set above)

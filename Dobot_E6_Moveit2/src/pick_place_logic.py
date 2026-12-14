@@ -7,9 +7,7 @@ Implements pick-and-place sequence with suction gripper
 
 import sys
 import os
-import time
 import numpy as np
-from typing import Dict, Tuple
 
 # Windows 콘솔 UTF-8 인코딩 설정 (안전한 방법)
 if sys.platform == 'win32':
@@ -148,7 +146,7 @@ class PickAndPlace:
         if object_name not in self.pick_locations:
             print(f"✗ Unknown object location: {object_name}")
             print(f"  Available locations: {list(self.pick_locations.keys())}")
-            print(f"  Tip: Use full name like 'object_1' instead of '1'")
+            print("  Tip: Use full name like 'object_1' instead of '1'")
             return False
         
         pos = self.pick_locations[object_name]
@@ -174,9 +172,9 @@ class PickAndPlace:
             max_radius = 450.0
         
         if radius > max_radius:
-            print(f"  ⚠️  Warning: Position may be unreachable")
+            print("  ⚠️  Warning: Position may be unreachable")
             print(f"  Radius: {radius:.1f} mm (max for Z={z_height:.1f}mm: {max_radius:.1f} mm)")
-            print(f"  This position may be outside robot workspace for this Z height")
+            print("  This position may be outside robot workspace for this Z height")
         
         # Clear errors before movement
         self.robot.clear_error()
@@ -191,13 +189,13 @@ class PickAndPlace:
                                     use_waypoint=False)  # Use waypoint if needed
         
         if not success:
-            print(f"  ✗ Failed to move to approach position")
+            print("  ✗ Failed to move to approach position")
             print(f"  Tip: Position ({pos['x']:.1f}, {pos['y']:.1f}, {approach_z:.1f}) may be unreachable")
-            print(f"  Possible reasons:")
-            print(f"    - Position outside robot workspace")
-            print(f"    - IK solution not found")
-            print(f"    - Robot collision detected")
-            print(f"  Try adjusting the position or moving robot manually first")
+            print("  Possible reasons:")
+            print("    - Position outside robot workspace")
+            print("    - IK solution not found")
+            print("    - Robot collision detected")
+            print("  Try adjusting the position or moving robot manually first")
             return False
         
         self.robot.wait_for_motion_complete()
@@ -209,8 +207,8 @@ class PickAndPlace:
                                     coordinate_mode=0,
                                     velocity=20.0)  # Slow for precision
         if not success:
-            print(f"  ✗ Failed to move to pick position")
-            print(f"  Tip: Try adjusting Z height or position")
+            print("  ✗ Failed to move to pick position")
+            print("  Tip: Try adjusting Z height or position")
             return False
         self.robot.wait_for_motion_complete()
         
@@ -229,7 +227,7 @@ class PickAndPlace:
                                     coordinate_mode=0,
                                     velocity=30.0)
         if not success:
-            print(f"  ✗ Failed to lift")
+            print("  ✗ Failed to lift")
             self.gripper.emergency_release()
             return False
         self.robot.wait_for_motion_complete()
@@ -250,7 +248,7 @@ class PickAndPlace:
         if location_name not in self.place_locations:
             print(f"✗ Unknown place location: {location_name}")
             print(f"  Available locations: {list(self.place_locations.keys())}")
-            print(f"  Tip: Use full name like 'destination_1' instead of '1'")
+            print("  Tip: Use full name like 'destination_1' instead of '1'")
             return False
         
         pos = self.place_locations[location_name]
@@ -276,9 +274,9 @@ class PickAndPlace:
             max_radius = 450.0
         
         if radius > max_radius:
-            print(f"  ⚠️  Warning: Position may be unreachable")
+            print("  ⚠️  Warning: Position may be unreachable")
             print(f"  Radius: {radius:.1f} mm (max for Z={z_height:.1f}mm: {max_radius:.1f} mm)")
-            print(f"  This position may be outside robot workspace for this Z height")
+            print("  This position may be outside robot workspace for this Z height")
         
         # Clear errors before movement
         self.robot.clear_error()
@@ -293,12 +291,12 @@ class PickAndPlace:
                                     use_waypoint=False)  # Use waypoint if needed
         
         if not success:
-            print(f"  ✗ Failed to move to approach position")
+            print("  ✗ Failed to move to approach position")
             print(f"  Tip: Position ({pos['x']:.1f}, {pos['y']:.1f}, {approach_z:.1f}) may be unreachable")
-            print(f"  Possible reasons:")
-            print(f"    - Position outside robot workspace")
-            print(f"    - IK solution not found")
-            print(f"    - Robot collision detected")
+            print("  Possible reasons:")
+            print("    - Position outside robot workspace")
+            print("    - IK solution not found")
+            print("    - Robot collision detected")
             return False
         self.robot.wait_for_motion_complete()
         
@@ -309,8 +307,8 @@ class PickAndPlace:
                                     coordinate_mode=0,
                                     velocity=20.0)  # Slow for precision
         if not success:
-            print(f"  ✗ Failed to move to place position")
-            print(f"  Tip: Try adjusting Z height or position")
+            print("  ✗ Failed to move to place position")
+            print("  Tip: Try adjusting Z height or position")
             return False
         self.robot.wait_for_motion_complete()
         
@@ -326,7 +324,7 @@ class PickAndPlace:
                                     coordinate_mode=0,
                                     velocity=30.0)
         if not success:
-            print(f"  ✗ Failed to retract")
+            print("  ✗ Failed to retract")
             return False
         self.robot.wait_for_motion_complete()
         

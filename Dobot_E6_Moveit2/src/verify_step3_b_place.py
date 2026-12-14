@@ -4,7 +4,7 @@ Step 3 검증: B place 로직 교체 확인
 - generate_random_point_in_section → B_ANCHORS 기반 generate_point_around_anchor
 - 실행: python verify_step3_b_place.py
 """
-import re, random, math, os
+import re, random, os
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pick_place_gui_new.py")
 code = open(SRC).read()
@@ -40,11 +40,11 @@ if m_a and m_b:
     block_a = code[m_a.start():m_b.start()]
     old_in_block = len(re.findall(r'generate_random_point_in_section\(B_SECTION_POINTS\)', block_a))
     check(old_in_block == 0,
-          f"A->B 블록 내 generate_random_point_in_section(B_SECTION_POINTS) 제거됨")
+          "A->B 블록 내 generate_random_point_in_section(B_SECTION_POINTS) 제거됨")
     # B->A 블록에는 아직 남아있어도 됨 (Step 5에서 처리)
     remaining = len(re.findall(r'generate_random_point_in_section\(B_SECTION_POINTS\)', code))
     check(remaining == 1,
-          f"B->A pick 블록에 1개 남음 (Step 5에서 처리 예정)")
+          "B->A pick 블록에 1개 남음 (Step 5에서 처리 예정)")
 
 # ── 2. 새 코드 존재 확인
 print("\n[2] 새 코드 삽입 확인")
